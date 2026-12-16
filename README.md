@@ -71,6 +71,16 @@ QuickGloss lives in the Windows system tray and watches for text selections in a
   - openai ≥ 1.30.0
   - pynput ≥ 1.7.6
 
+## Download
+
+Prebuilt portable builds are published on [GitHub Releases](https://github.com/LiangRichard13/quick-gloss/releases/latest):
+
+| Release | Asset | Notes |
+| --- | --- | --- |
+| v1.0.0 | `QuickGloss-v1.0.0-win64-portable.zip` | Windows 10/11 x64; unzip and run `WordTranslator.exe`, no Python installation required |
+
+The portable folder is self-contained (~370 MB extracted). Settings and API keys are stored in `%APPDATA%\WordTranslator\config.json`.
+
 ## Quick start (from source)
 ```bash
 pip install -r requirements.txt
