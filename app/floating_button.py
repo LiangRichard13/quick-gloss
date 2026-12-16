@@ -14,15 +14,18 @@ from .selection import OwnWindows
 class FloatingButton(QWidget):
     clicked = pyqtSignal()
 
-    SIZE = 38
+    DEFAULT_SIZE = 38
     KEY = "floating_button"
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, size: int = 38, offset_x: int = 14, offset_y: int = 16):
         super().__init__(parent)
         self.setWindowFlags(Qt.FramelessWindowHint | Qt.Tool | Qt.WindowStaysOnTopHint | Qt.NoDropShadowWindowHint)
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WA_ShowWithoutActivating, True)
-        self.setFixedSize(self.SIZE, self.SIZE)
+        self._offset_x = int(offset_x)
+        self._offset_y = int(offset_y)
+        self._size = max(24, min(96, int(size)))
+        self.setFixedSize(self._size, self._size)
         self.setCursor(Qt.PointingHandCursor)
         self.setMouseTracking(True)
         self.setToolTip("点击翻译选中文本")
@@ -35,18 +38,34 @@ class FloatingButton(QWidget):
     def anchor(self):
         return self._anchor
 
+    def configure(self, size=None, offset_x=None, offset_y=None):
+        """更新悬浮按钮的尺寸与相对鼠标的偏移（正数在右/下，负数在左/上）。"""
+        if size is not None:
+            self._size = max(24, min(96, int(size)))
+            self.setFixedSize(self._size, self._size)
+        if offset_x is not None:
+            self._offset_x = int(offset_x)
+        if offset_y is not None:
+            self._offset_y = int(offset_y)
+        if self.isVisible():
+            self._sync_rect()
+        self.update()
+
     def show_at(self, x: int, y: int, anchor=None):
         self._anchor = tuple(anchor) if anchor else (int(x), int(y))
         screen = QApplication.screenAt(QPoint(int(x), int(y))) or QApplication.primaryScreen()
         geo = screen.availableGeometry()
-        bx = int(x) + 14
-        by = int(y) + 16
-        if bx + self.width() > geo.right() - 4:
-            bx = int(x) - self.width() - 10
-        if by + self.height() > geo.bottom() - 4:
-            by = int(y) - self.height() - 10
-        bx = max(geo.left() + 2, min(bx, geo.right() - self.width() - 2))
-        by = max(geo.top() + 2, min(by, geo.bottom() - self.height() - 2))
+        w, h = self.width(), self.height()
+        ox, oy = self._offset_x, self._offset_y
+        bx = int(x) + ox if ox >= 0 else int(x) - w + ox
+        by = int(y) + oy if oy >= 0 else int(y) - h + oy
+        # 靠近右/下边缘时按原间距镜像到另一侧，避免越界
+        if ox >= 0 and bx + w > geo.right() - 4:
+            bx = int(x) - w - ox
+        if oy >= 0 and by + h > geo.bottom() - 4:
+            by = int(y) - h - oy
+        bx = max(geo.left() + 2, min(bx, geo.right() - w - 2))
+        by = max(geo.top() + 2, min(by, geo.bottom() - h - 2))
         dlog('floating show_at', bx, by, 'anchor', self._anchor)
         self.move(bx, by)
         self.show()
@@ -118,12 +137,15 @@ class FloatingButton(QWidget):
     def paintEvent(self, e):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing, True)
-        r = QRectF(3.5, 3.5, self.width() - 7, self.height() - 7)
+        s = float(self.width())
+        k = s / 38.0
+        inset = 3.5 * k
+        r = QRectF(inset, inset, s - 2 * inset, s - 2 * inset)
         # 柔和投影
         p.setPen(Qt.NoPen)
-        for i, alpha in ((2.5, 12), (1.6, 24), (0.8, 40)):
+        for i, alpha in ((2.5 * k, 12), (1.6 * k, 24), (0.8 * k, 40)):
             p.setBrush(QColor(0, 0, 0, alpha))
-            p.drawEllipse(r.adjusted(-i, -i + 1.2, i, i + 1.2))
+            p.drawEllipse(r.adjusted(-i, -i + 1.2 * k, i, i + 1.2 * k))
         grad = QLinearGradient(r.topLeft(), r.bottomRight())
         if self._hover:
             grad.setColorAt(0, QColor("#60A5FA"))
@@ -134,12 +156,12 @@ class FloatingButton(QWidget):
         p.setBrush(QBrush(grad))
         p.setPen(Qt.NoPen)
         p.drawEllipse(r)
-        p.setPen(QPen(QColor(255, 255, 255, 60), 1))
+        p.setPen(QPen(QColor(255, 255, 255, 60), max(1.0, k)))
         p.setBrush(Qt.NoBrush)
-        p.drawEllipse(r.adjusted(0.5, 0.5, -0.5, -0.5))
+        p.drawEllipse(r.adjusted(0.5 * k, 0.5 * k, -0.5 * k, -0.5 * k))
         p.setPen(QColor("#FFFFFF"))
         f = QFont("Microsoft YaHei UI")
-        f.setPixelSize(14)
+        f.setPixelSize(max(9, int(round(s * 0.37))))
         f.setBold(True)
         p.setFont(f)
         p.drawText(self.rect(), Qt.AlignCenter, "译")

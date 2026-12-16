@@ -1,6 +1,6 @@
 # QuickGloss（划词翻译）
 
-> English version: [README.md](README.md)
+> English version: [README.md](README.md) · 下载最新版：[GitHub Releases](https://github.com/LiangRichard13/quick-gloss/releases/latest)
 
 一款常驻 Windows 系统托盘的桌面划词翻译小工具：后台监听鼠标划词，调用任意 **OpenAI 兼容接口** 的大模型进行翻译，结果以无边框悬浮卡片呈现，完整支持 **Markdown 与 LaTeX 公式渲染**（基于离线 KaTeX，无需联网加载前端资源）。
 
@@ -8,11 +8,11 @@
 
 - **托盘常驻**：右下角系统托盘图标，左键/双击打开设置，右键菜单支持「设置 / 暂停划词监控 / 退出」。
 - **划词触发**：
-  - 默认「划词后显示悬浮按钮」：拖选、双击取词、三击取段后，在光标旁浮现蓝色圆形「译」按钮，点击即翻译；
+  - 默认「划词后显示悬浮按钮」：拖选、Shift+点击扩展选区、双击取词、三击取段后，在文本光标处的选区旁浮现蓝色圆形「译」按钮，点击即翻译；按钮大小与相对鼠标的 X/Y 偏移可在设置中调整（正数在右/下，负数在左/上）；
   - 也可在设置中切换为「划词后自动翻译」，或直接按全局快捷键 `Ctrl+Alt+T`（可改）翻译当前选区。
 - **智能取词**：模拟 `Ctrl+C` 读取选区，读取后自动恢复原剪贴板内容；对浏览器、PDF、Office、微信、IDE 等几乎所有支持复制的程序有效。
 - **大模型翻译**：
-  - 预设 DeepSeek / 智谱 GLM / OpenAI / 通义千问，也支持任意 OpenAI 兼容接口（Base URL + API Key + Model）；
+  - 支持 OpenAI 兼容（/chat/completions）与 Anthropic 兼容（/v1/messages）两种接口协议，设置中可切换；预设 DeepSeek / 智谱 GLM（OpenAI 与 Anthropic 端点）/ Anthropic Claude / OpenAI / 通义千问，也支持自定义接口；
   - 自动识别源语言脚本并决定方向；当源语言与目标语言一致时自动反向翻译（中英互换）；
   - 语境自动适配：系统提示词要求模型识别学术论文 / 技术文档 / 法律 / 日常等语域并选择对应译风；也可在设置中强制指定语域，并填写附加要求（如人名保留英文、术语指定译法）；
   - 流式输出，结果窗打字机式逐步渲染。

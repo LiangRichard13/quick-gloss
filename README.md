@@ -5,7 +5,7 @@
 <h1 align="center">QuickGloss</h1>
 
 <p align="center">
-  <strong>A lightweight Windows tray utility that translates any selected text with OpenAI-compatible LLM APIs.</strong><br>
+  <strong>A lightweight Windows tray utility that translates any selected text with OpenAI-compatible or Anthropic-compatible LLM APIs.</strong><br>
   Streaming Markdown + LaTeX popup, context-aware academic/technical tone, and clipboard-safe word capture.
 </p>
 
@@ -16,7 +16,7 @@
   <a href="README.zh-CN.md"><img alt="中文说明" src="https://img.shields.io/badge/lang-简体中文-6B7280"></a>
 </p>
 
-QuickGloss lives in the Windows system tray and watches for text selections in any application — browsers, PDF readers, Office, WeChat, terminals, IDEs. Highlight a word, a sentence, or a paragraph, and QuickGloss sends it to any OpenAI-compatible chat model (DeepSeek, Zhipu GLM, OpenAI, Qwen, or your own endpoint) and renders a streamed translation in a sleek popup next to your cursor. Mathematical formulas are rendered with a bundled offline KaTeX, so papers and technical documents keep their equations intact.
+QuickGloss lives in the Windows system tray and watches for text selections in any application — browsers, PDF readers, Office, WeChat, terminals, IDEs. Highlight a word, a sentence, or a paragraph, and QuickGloss sends it to any OpenAI-compatible (`/chat/completions`) or Anthropic-compatible (`/v1/messages`) model — DeepSeek, Zhipu GLM (including its Anthropic endpoint), Anthropic Claude, OpenAI, Qwen, or your own gateway — and renders a streamed translation in a sleek popup next to your cursor. Mathematical formulas are rendered with a bundled offline KaTeX, so papers and technical documents keep their equations intact.
 
 ## Screenshots
 
@@ -31,21 +31,21 @@ QuickGloss lives in the Windows system tray and watches for text selections in a
 ### Selection & triggering
 - **Selection gestures**: drag-select, Shift+click range extension, double-click a word, and triple-click a paragraph, followed by a short 300 ms debounce to avoid accidental triggers.
 - **Text-only triggering**: the press point must be over the system I-beam (text) cursor, so dragging window title bars, scrollbars, sliders or canvas areas never pops up the button.
-- **Floating button** (default): a small blue “译” button appears next to the cursor after selection; click it to translate. It never steals focus from the source application and hides automatically after 9 seconds or when you click elsewhere.
+- **Floating button** (default): a small blue “译” button appears next to the cursor after selection; click it to translate. It never steals focus from the source application and hides automatically after 9 seconds or when you click elsewhere. Its **diameter and X/Y offset from the cursor are configurable** in Settings (positive = right/down, negative = left/up) so it can avoid overlapping other floating widgets.
 - **Auto-translate mode**: switch in Settings to translate immediately after a selection, without clicking.
 - **Global hotkey**: press `Ctrl+Alt+T` (configurable) to translate the current selection at any time.
 - **Clipboard-safe capture**: QuickGloss snapshots the clipboard, sends a single `Ctrl+C` to the foreground app, reads the selected Unicode text, and restores your original clipboard — your copy buffer is left untouched.
 - **Filtering**: minimum selection length (default 2 characters) and a configurable maximum (default 5,000 characters) with a confirmation prompt for oversized selections.
 
 ### LLM translation
-- **Any OpenAI-compatible API**: configure Base URL, API key and model. Built-in presets for DeepSeek, Zhipu GLM, OpenAI and Qwen, plus a Custom option.
+- **OpenAI-compatible or Anthropic-compatible API** (selectable via **Protocol** in Settings): configure Base URL, API key and model. Built-in presets for DeepSeek, Zhipu GLM (OpenAI and Anthropic endpoints), Anthropic Claude, OpenAI and Qwen, plus a Custom option. Anthropic thinking blocks are ignored so only the final translation is displayed.
 - **Streaming output** with live incremental rendering in the result card.
 - **Language direction**: local Unicode-script detection (CJK, kana, Hangul, Cyrillic, Arabic, Latin) decides the direction. If the selection is already in the target language, QuickGloss automatically translates into the fallback language (Chinese → English, otherwise → Simplified Chinese).
 - **Context-aware tone**: the system prompt asks the model to classify the register (academic paper, technical documentation, legal text, news, casual conversation) and match it. For academic papers this means precise, formal prose with field-standard terminology, and no additions or omissions.
 - **Style override & extra instructions**: optionally force academic, technical or casual style and add custom requirements such as “keep author names in English” or “use this glossary”.
 - **Output rules**: translation only (no commentary), Markdown structure preserved, LaTeX formulas kept intact, proper nouns / abbreviations / URLs / code identifiers untouched.
 - **Connection test**: verify Base URL, API key and model from the Settings window with one click.
-- **Resilience**: if a provider rejects the `temperature` parameter, the request is retried without it automatically. If a streaming response carries no visible text (some gateways or thinking models), QuickGloss falls back to a single non-streaming request; if the model still returns only reasoning content or an empty answer, a precise message is shown with a Retry button.
+- **Resilience**: if a provider rejects the `temperature` parameter, the request is retried without it automatically. If a streaming response carries no visible text (some gateways or thinking models), QuickGloss falls back to a single non-streaming request; if the model still returns only reasoning content or an empty answer, a precise message is shown with a Retry button. Non-standard HTTP 200 error bodies (e.g. `{"code":500,"msg":"404 NOT_FOUND"}`) are surfaced with the real server message instead of a generic empty-content error.
 
 ### Result card
 - Frameless rounded card with a soft shadow, positioned near the cursor and flipped or clamped to stay on-screen.
@@ -70,6 +70,7 @@ QuickGloss lives in the Windows system tray and watches for text selections in a
 - Runtime packages (`requirements.txt`):
   - PyQt5 5.15.10, PyQtWebEngine 5.15.6
   - openai ≥ 1.30.0
+  - httpx ≥ 0.27.0 (also installed by the OpenAI SDK; used by the Anthropic client)
   - pynput ≥ 1.7.6
 
 ## Download
@@ -78,6 +79,7 @@ Prebuilt portable builds are published on [GitHub Releases](https://github.com/L
 
 | Release | Asset | Notes |
 | --- | --- | --- |
+| v1.1.0 | `QuickGloss-v1.1.0-win64-portable.zip` | Anthropic-compatible protocol support (Messages API streaming + non-stream fallback), new presets (Zhipu GLM Anthropic endpoint, Anthropic Claude), Zhipu preset model `glm-4.7`, provider error surfacing inside HTTP 200 bodies, improved 400/429 diagnostics |
 | v1.0.1 | `QuickGloss-v1.0.1-win64-portable.zip` | Bug-fix release: I-beam text-cursor filtering (no more window-drag false triggers), Shift+click selection support, empty-stream non-stream fallback, settings alignment fix |
 | v1.0.0 | `QuickGloss-v1.0.0-win64-portable.zip` | Windows 10/11 x64; unzip and run `WordTranslator.exe`, no Python installation required |
 
@@ -107,8 +109,9 @@ The output is `dist\WordTranslator\WordTranslator.exe`. Distribute the **whole `
 
 | Group | Option | Description |
 | --- | --- | --- |
-| API | Provider | Preset that fills Base URL and model (DeepSeek / Zhipu GLM / OpenAI / Qwen / Custom) |
-| API | Base URL / API key / Model | OpenAI-compatible endpoint credentials. The API key is stored in plain text in the local config file |
+| API | Provider | Preset that fills protocol, Base URL and model (DeepSeek / Zhipu GLM / Zhipu GLM Anthropic / Anthropic Claude / OpenAI / Qwen / Custom) |
+| API | Protocol | `OpenAI-compatible` (`/chat/completions`) or `Anthropic-compatible` (`/v1/messages`) |
+| API | Base URL / API key / Model | Endpoint credentials for the selected protocol. The API key is stored in plain text in the local config file |
 | API | Test connection | Sends a minimal request to verify connectivity and authentication |
 | Translation | Target language | Default `简体中文`; pick from the list or type any language |
 | Translation | Context mode | Auto-detect register / Force academic paper / Force technical docs / Force casual speech |
@@ -119,6 +122,7 @@ The output is `dist\WordTranslator\WordTranslator.exe`. Distribute the **whole `
 | Trigger | Trigger delay | Quiet period after mouse release before a gesture fires (default 300 ms) |
 | Trigger | Max characters | Selections above this limit ask for confirmation (default 5,000) |
 | Appearance & startup | Result font size | Small / Medium / Large |
+| Appearance & startup | Floating button size / offsets | Diameter 24–72 px (`float_size`) and X/Y offset from the cursor (`float_offset_x`, `float_offset_y`); positive = right/down, negative = left/up |
 | Appearance & startup | Launch at login | Adds or removes the HKCU Run entry |
 
 ### Configuration file
@@ -127,6 +131,7 @@ The output is `dist\WordTranslator\WordTranslator.exe`. Distribute the **whole `
 ```json
 {
   "provider": "DeepSeek",
+  "api_protocol": "openai",
   "base_url": "https://api.deepseek.com",
   "api_key": "",
   "model": "deepseek-chat",
@@ -139,6 +144,9 @@ The output is `dist\WordTranslator\WordTranslator.exe`. Distribute the **whole `
   "delay_ms": 300,
   "max_chars": 5000,
   "font_size": "medium",
+  "float_size": 38,
+  "float_offset_x": 14,
+  "float_offset_y": 16,
   "autostart": false
 }
 ```
@@ -147,19 +155,21 @@ The output is `dist\WordTranslator\WordTranslator.exe`. Distribute the **whole `
 
 ### Provider presets
 
-| Provider | Base URL | Default model |
-| --- | --- | --- |
-| DeepSeek | `https://api.deepseek.com` | `deepseek-chat` |
-| Zhipu GLM | `https://open.bigmodel.cn/api/paas/v4` | `glm-4-flash` |
-| OpenAI | `https://api.openai.com/v1` | `gpt-4o-mini` |
-| Qwen (DashScope) | `https://dashscope.aliyuncs.com/compatible-mode/v1` | `qwen-plus` |
-| Custom | any OpenAI-compatible `/chat/completions` endpoint | user-defined |
+| Provider | Protocol | Base URL | Default model |
+| --- | --- | --- | --- |
+| DeepSeek | OpenAI-compatible | `https://api.deepseek.com` | `deepseek-chat` |
+| Zhipu GLM | OpenAI-compatible | `https://open.bigmodel.cn/api/paas/v4` | `glm-4.7` |
+| Zhipu GLM（Anthropic） | Anthropic-compatible | `https://open.bigmodel.cn/api/anthropic` | `glm-4.7` |
+| Anthropic Claude | Anthropic-compatible | `https://api.anthropic.com` | `claude-sonnet-4-5` |
+| OpenAI | OpenAI-compatible | `https://api.openai.com/v1` | `gpt-4o-mini` |
+| Qwen (DashScope) | OpenAI-compatible | `https://dashscope.aliyuncs.com/compatible-mode/v1` | `qwen-plus` |
+| Custom | user-selected | any `/chat/completions` or `/v1/messages` endpoint | user-defined |
 
 ## How it works
 1. A global low-level mouse hook (pynput) tracks press/move/release to recognize drag selections, double-clicks and triple-clicks. The hotkey listener runs on a separate keyboard hook.
 2. Windows belonging to QuickGloss (floating button, result cards, Settings) are registered by screen rectangle, so clicks inside them are never treated as selections.
 3. On trigger, QuickGloss snapshots the clipboard, injects `Ctrl+C`, polls the Win32 clipboard sequence number until it changes (or a ~550 ms timeout), reads the text and restores the snapshot.
-4. The source script is detected locally and the target direction is chosen. A system prompt with register/style rules plus the selected text are sent as a streaming `/chat/completions` request.
+4. The source script is detected locally and the target direction is chosen. A system prompt with register/style rules plus the selected text are sent as a streaming request — `/chat/completions` for OpenAI-compatible endpoints, or `/v1/messages` (with `x-api-key` + `anthropic-version` headers and `system` split out) for Anthropic-compatible endpoints.
 5. Chunks arrive on a worker thread and are marshalled to the UI thread through Qt signals. The result card re-renders Markdown every ~70 ms inside a `QWebEngineView` and grows its height up to 72% of the screen work area before scrolling.
 6. The card follows the system theme, opens near the cursor, and closes on outside click through both the global mouse hook and the window deactivation event.
 
@@ -169,7 +179,9 @@ main.py                  Entry point: HighDPI, single-instance app, --smoke-test
 app/
   constants.py           Constants, presets, default configuration
   config.py              Config load/save, dark-mode detection, autostart registry helpers
-  translator.py          Script detection, language direction, prompts, streaming client, error mapping
+  translator.py          Script detection, language direction, prompts, OpenAI streaming client, protocol dispatch, error mapping
+  anthropic_client.py    Anthropic Messages API client (SSE streaming, thinking blocks, non-stream fallback, connection test)
+  errors.py              Shared exception types (EmptyResponseError, ProviderAPIError)
   clipboard_util.py      Clipboard snapshot/restore, synthetic Ctrl+C
   selection.py           Global mouse gesture detection (drag / double / triple), hotkey listener, own-window registry
   theme.py               Light/dark palettes, QSS styles, card shadow painting
@@ -203,14 +215,15 @@ requirements-build.txt   Build dependencies (PyInstaller)
 - **Nothing happens on click-and-copy in a specific app**: apps running elevated (as Administrator) reject synthetic input from a normal-privilege process. Run QuickGloss as Administrator (or the target app as a normal user). Some games, remote-desktop windows and custom-rendered UIs block synthetic keys entirely.
 - **Clipboard content not restored perfectly**: QuickGloss snapshots every clipboard format it can read; exotic formats or clipboard managers that intercept the copy may prevent a perfect restore.
 - **Proxy / network errors**: the OpenAI SDK (httpx) honors system and environment proxies. If a local proxy blocks the API host or loopback addresses, configure the proxy to bypass it or set `NO_PROXY=127.0.0.1,localhost` (and the API host if needed).
-- **HTTP errors**: 401 bad API key, 403 permission/model access, 404 wrong Base URL or model, 429 rate/credit limit, 5xx gateway errors — each is mapped to a readable message in the card, which offers **Retry** or **Open Settings** where relevant.
+- **HTTP errors**: 401 bad API key, 403 permission/model access, 404 wrong Base URL or model, 429 rate/credit limit, 5xx gateway errors — each is mapped to a readable message in the card, which offers **Retry** or **Open Settings** where relevant. If a gateway returns HTTP 200 with an error body (e.g. `{"code":500,"msg":"404 NOT_FOUND"}`), that server message is surfaced too.
+- **Wrong Base URL / model**: match the **Protocol** setting to the endpoint. For Zhipu GLM, either use `https://open.bigmodel.cn/api/paas/v4` with **OpenAI-compatible**, or use `https://open.bigmodel.cn/api/anthropic` with **Anthropic-compatible** (the `智谱 GLM（Anthropic）` preset fills both automatically). Anthropic's official API uses `https://api.anthropic.com` with **Anthropic-compatible**. Verify your model name (for Zhipu you can list models with `GET https://open.bigmodel.cn/api/paas/v4/models` and your API key); the Zhipu presets default to `glm-4.7`.
 - **Logs**: uncaught exceptions in windowed mode are appended to `%APPDATA%\WordTranslator\error.log`.
 - **Event trace**: set the environment variable `WT_DEBUG_LOG=<path>` before launching to log mouse gestures, clipboard capture, request start/completion and exceptions to that file. There is no overhead when it is unset.
 - **Hotkey fails to register**: choose a combination with `Ctrl` / `Alt` / `Shift` plus a letter, digit or F-key in Settings; a tray notification is shown if registration fails.
 
 ## Known limitations
 - Windows only (uses Win32 extended window styles, the registry, clipboard sequence numbers and Qt WebEngine).
-- Requires a model endpoint that supports OpenAI-compatible streaming `/chat/completions`.
+- Requires a model endpoint that supports streaming `/chat/completions` (OpenAI-compatible) or `/v1/messages` (Anthropic-compatible). In Anthropic mode, `max_tokens` is sent as 8192.
 - Elevated (Administrator) windows cannot receive synthetic input from a non-elevated QuickGloss.
 - Some applications that block synthetic keystrokes cannot be captured.
 - Selection is recognized when the press point shows the system I-beam (text) cursor. A few applications that draw a custom text cursor may not show the floating button; use the global hotkey there.

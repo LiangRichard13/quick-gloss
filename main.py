@@ -129,6 +129,27 @@ def main():
                     status += f" | STREAM LEN={len(res)}"
                 except Exception as exc:
                     status += f" | STREAM FAIL={type(exc).__name__}:{str(exc)[:300]}"
+            anthropic_url = os.environ.get("WT_SMOKE_ANTHROPIC_URL")
+            if anthropic_url:
+                import threading
+
+                from app.translator import stream_translate, test_connection
+
+                acfg = {
+                    "api_key": "test-key",
+                    "base_url": anthropic_url,
+                    "model": "mock-model",
+                    "api_protocol": "anthropic",
+                }
+                ok, msg = test_connection(acfg)
+                status += f" | A_TEST={ok}:{msg[:100]}"
+                try:
+                    res = stream_translate(
+                        acfg, [{"role": "user", "content": "hi"}], threading.Event(), lambda p: None
+                    )
+                    status += f" | A_STREAM LEN={len(res)}"
+                except Exception as exc:
+                    status += f" | A_STREAM FAIL={type(exc).__name__}:{str(exc)[:200]}"
             marker = os.environ.get("WT_SMOKE_FILE")
             if marker:
                 try:

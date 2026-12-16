@@ -1,12 +1,11 @@
 # -*- coding: utf-8 -*-
 """翻译核心：本地语言方向判断、系统提示词构造、OpenAI 兼容接口流式调用。"""
 
+import re
+
 from .constants import LANG_SCRIPT, SCRIPT_LABELS  # noqa: F401  (SCRIPT_LABELS 供外部导入)
 from .debug_log import dlog
-
-
-class EmptyResponseError(Exception):
-    """接口未返回任何可显示的正文内容（空响应 / 仅思考内容 / 被截断）。"""
+from .errors import EmptyResponseError, ProviderAPIError
 
 _SYSTEM_PROMPT = """你是一名专业的多语种翻译引擎。请把用户提供的文本翻译为：{target}。
 如果文本已经主要是{target}，请改译为：{fallback}。
@@ -119,7 +118,58 @@ def _is_stream_unsupported_error(exc: Exception) -> bool:
     )
 
 
+def _extract_response_error(resp) -> str:
+    """从非标准 200 响应中提取服务端错误文本（如 {"code":500,"msg":"404 NOT_FOUND"}）。"""
+    try:
+        data = resp.model_dump() if hasattr(resp, "model_dump") else {}
+    except Exception:
+        data = {}
+    if not isinstance(data, dict):
+        return ""
+    err = data.get("error")
+    if isinstance(err, dict):
+        msg = err.get("message") or err.get("msg") or ""
+        if msg:
+            return str(msg)
+    elif isinstance(err, str) and err.strip():
+        return err.strip()
+    for key in ("msg", "message", "detail"):
+        val = data.get(key)
+        if isinstance(val, str) and val.strip():
+            return val.strip()
+    return ""
+
+
+def _extract_error_detail(text: str) -> str:
+    """从 SDK 异常文本中提取 message（如 Error code: 400 - {'error': {'message': '...'}}）。"""
+    try:
+        m = re.search(r"['\"]message['\"]\s*:\s*['\"]([^'\"]+)['\"]", text)
+        if m:
+            return m.group(1)
+    except Exception:
+        pass
+    return ""
+
+
+def _endpoint_error_hint(msg: str) -> str:
+    low = msg.lower()
+    if "404" in low or "not found" in low or "not_found" in low:
+        return "（请确认 Base URL 是 OpenAI 兼容地址，智谱应为 https://open.bigmodel.cn/api/paas/v4 而不是 /api/anthropic，并检查模型名称）"
+    if "1211" in low or "模型不存在" in msg or "model_not_found" in low or ("model" in low and "does not exist" in low):
+        return "（请检查模型名称是否正确）"
+    return ""
+
+
 def stream_translate(cfg: dict, messages: list, cancel_event, on_chunk) -> str:
+    """按配置的接口协议分发：OpenAI 兼容或 Anthropic 兼容。"""
+    if (cfg.get("api_protocol") or "openai") == "anthropic":
+        from .anthropic_client import stream_translate_anthropic
+
+        return stream_translate_anthropic(cfg, messages, cancel_event, on_chunk)
+    return _stream_translate_openai(cfg, messages, cancel_event, on_chunk)
+
+
+def _stream_translate_openai(cfg: dict, messages: list, cancel_event, on_chunk) -> str:
     """流式调用 OpenAI 兼容 chat/completions 接口；每收到增量内容调用 on_chunk(piece)。
 
     若流式响应没有任何正文（部分网关不支持或未透传 SSE、部分思考型模型只给出
@@ -185,6 +235,7 @@ def stream_translate(cfg: dict, messages: list, cancel_event, on_chunk) -> str:
             finish_reason,
             "); trying non-stream fallback",
         )
+        provider_error = ""
         try:
             resp = _create_with_temp_retry(client, dict(base_kwargs, stream=False))
             content = ""
@@ -202,12 +253,15 @@ def stream_translate(cfg: dict, messages: list, cancel_event, on_chunk) -> str:
             if isinstance(content, str) and content.strip():
                 on_chunk(content)
                 return content
+            provider_error = _extract_response_error(resp)
             reasoning_seen = reasoning_seen or resp_reasoning
         except Exception as exc:
             dlog("non-stream fallback failed", type(exc).__name__, str(exc)[:300])
 
         if cancel_event.is_set():
             return ""
+        if provider_error:
+            raise EmptyResponseError("接口返回错误：" + provider_error + _endpoint_error_hint(provider_error))
         if reasoning_seen:
             raise EmptyResponseError(
                 "模型只返回了思考过程，未给出译文（可能为思考型模型或输出被截断）。请重试或在设置中更换模型。"
@@ -217,7 +271,7 @@ def stream_translate(cfg: dict, messages: list, cancel_event, on_chunk) -> str:
         if finish_reason == "content_filter":
             raise EmptyResponseError("模型输出被内容安全策略过滤，未返回译文。")
         raise EmptyResponseError(
-            "模型返回了空内容。接口可能不支持流式响应或模型未产生译文，请重试或在设置中更换模型。"
+            "模型返回了空内容。请确认 Base URL 是 OpenAI 兼容地址、模型名称正确且支持对话补全；也可以重试或在设置中更换模型。"
         )
     finally:
         try:
@@ -229,6 +283,30 @@ def stream_translate(cfg: dict, messages: list, cancel_event, on_chunk) -> str:
 def friendly_error(exc: Exception) -> str:
     if isinstance(exc, EmptyResponseError):
         return str(exc)
+    if isinstance(exc, ProviderAPIError):
+        code = exc.status_code
+        detail = (exc.server_message or str(exc)).strip()
+        if code == 401:
+            return "API Key 无效或未授权（401），请在设置中检查 API Key。"
+        if code == 403:
+            return "访问被拒绝（403），请检查 API Key 权限或模型是否已开通。" + (
+                f" 服务端提示：{detail}" if detail else ""
+            )
+        if code == 404:
+            return "接口地址或模型不存在（404），请检查 Base URL 与模型名称。" + (
+                f" 服务端提示：{detail}" if detail else ""
+            )
+        if code == 429:
+            return "请求过于频繁或账户额度不足（429），请稍后重试。" + (
+                f" 服务端提示：{detail}" if detail else ""
+            )
+        if code == 400:
+            return "请求被拒绝（400）：" + detail + _endpoint_error_hint(detail)
+        if code == 529:
+            return "翻译服务繁忙（529），请稍后重试。"
+        if code >= 500:
+            return f"翻译服务内部错误（{code}）：{detail[:200]}"
+        return "请求失败：" + (detail[:240] if detail else f"HTTP {code}")
     name = type(exc).__name__
     msg = str(exc)
     low = msg.lower()
@@ -239,26 +317,40 @@ def friendly_error(exc: Exception) -> str:
     if "PermissionDenied" in name or "Error code: 403" in msg:
         return "访问被拒绝（403），请检查 API Key 权限或模型是否已开通。"
     if "RateLimit" in name or "Error code: 429" in msg:
-        return "请求过于频繁或账户额度不足（429），请稍后重试。"
+        detail = _extract_error_detail(msg)
+        base = "请求过于频繁或账户额度不足（429），请稍后重试。"
+        return base + (f" 服务端提示：{detail}" if detail else "")
+    if "BadRequestError" in name or "Error code: 400" in msg:
+        detail = _extract_error_detail(msg) or msg[:200]
+        return "请求被拒绝（400）：" + detail + _endpoint_error_hint(detail)
+    if "ProxyError" in name or "proxy" in low:
+        return "代理连接失败，请检查系统代理或 NO_PROXY 设置。"
     if "Timeout" in name or "timed out" in low:
         return "请求超时，请检查网络或稍后重试。"
     if "Connection" in name or "connect" in low or "network" in low:
         return "无法连接翻译服务，请检查网络与 Base URL。"
-    import re as _re
-
-    if _re.search(r"Error code: 50[234]", msg):
+    if re.search(r"Error code: 50[234]", msg):
         return "翻译服务网关不可用（5xx），请检查 Base URL 或网络代理设置。"
-    if "InternalServerError" in name or _re.search(r"Error code: 500", msg):
+    if "InternalServerError" in name or re.search(r"Error code: 500", msg):
         return "翻译服务内部错误（500），请稍后重试。"
     return "请求失败：" + msg[:240]
 
 
 def test_connection(cfg: dict):
-    """非流式最小请求测试接口连通性，返回 (ok, message)。"""
+    """测试接口连通性，返回 (ok, message)；按协议分发。"""
     if not (cfg.get("api_key") or "").strip():
         return False, "未填写 API Key"
     if not (cfg.get("model") or "").strip():
         return False, "未填写模型名称"
+    if (cfg.get("api_protocol") or "openai") == "anthropic":
+        from .anthropic_client import test_connection_anthropic
+
+        return test_connection_anthropic(cfg)
+    return _test_connection_openai(cfg)
+
+
+def _test_connection_openai(cfg: dict):
+    """非流式最小请求测试 OpenAI 兼容接口连通性，返回 (ok, message)。"""
     try:
         from openai import OpenAI
 
@@ -288,7 +380,11 @@ def test_connection(cfg: dict):
             client.close()
         except Exception:
             pass
-        _ = resp.choices[0].message.content if resp.choices else ""
+        if not (getattr(resp, "choices", None) or []):
+            provider_error = _extract_response_error(resp)
+            if provider_error:
+                return False, "接口返回错误：" + provider_error + _endpoint_error_hint(provider_error)
+            return False, "接口返回了无法识别的内容，请确认 Base URL 是 OpenAI 兼容地址且模型名称正确。"
         return True, f"连接成功（模型 {cfg['model']} 已响应）"
     except Exception as exc:
         return False, friendly_error(exc)

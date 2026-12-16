@@ -25,12 +25,19 @@ STYLE_MODES = [
     ("daily", "强制日常口语"),
 ]
 
+API_PROTOCOLS = [
+    ("openai", "OpenAI 兼容"),
+    ("anthropic", "Anthropic 兼容"),
+]
+
 PROVIDER_PRESETS = {
-    "DeepSeek": {"base_url": "https://api.deepseek.com", "model": "deepseek-chat"},
-    "智谱 GLM": {"base_url": "https://open.bigmodel.cn/api/paas/v4", "model": "glm-4-flash"},
-    "OpenAI": {"base_url": "https://api.openai.com/v1", "model": "gpt-4o-mini"},
-    "通义千问": {"base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1", "model": "qwen-plus"},
-    "自定义": {"base_url": "", "model": ""},
+    "DeepSeek": {"base_url": "https://api.deepseek.com", "model": "deepseek-chat", "protocol": "openai"},
+    "智谱 GLM": {"base_url": "https://open.bigmodel.cn/api/paas/v4", "model": "glm-4.7", "protocol": "openai"},
+    "智谱 GLM（Anthropic）": {"base_url": "https://open.bigmodel.cn/api/anthropic", "model": "glm-4.7", "protocol": "anthropic"},
+    "Anthropic Claude": {"base_url": "https://api.anthropic.com", "model": "claude-sonnet-4-5", "protocol": "anthropic"},
+    "OpenAI": {"base_url": "https://api.openai.com/v1", "model": "gpt-4o-mini", "protocol": "openai"},
+    "通义千问": {"base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1", "model": "qwen-plus", "protocol": "openai"},
+    "自定义": {"base_url": "", "model": "", "protocol": ""},
 }
 
 TRIGGER_MODES = [
@@ -43,6 +50,7 @@ FONT_PX = {"small": 13, "medium": 15, "large": 17}
 
 DEFAULT_CONFIG = {
     "provider": "DeepSeek",
+    "api_protocol": "openai",
     "base_url": "https://api.deepseek.com",
     "api_key": "",
     "model": "deepseek-chat",
@@ -55,6 +63,9 @@ DEFAULT_CONFIG = {
     "delay_ms": 300,
     "max_chars": 5000,
     "font_size": "medium",
+    "float_size": 38,
+    "float_offset_x": 14,
+    "float_offset_y": 16,
     "autostart": False,
 }
 

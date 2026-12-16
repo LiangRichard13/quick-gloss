@@ -80,7 +80,11 @@ class TranslatorApp(QObject):
         app.setWindowIcon(self._icon)
         self._init_tray()
 
-        self.floating = FloatingButton()
+        self.floating = FloatingButton(
+            size=int(self.cfg.get("float_size", 38)),
+            offset_x=int(self.cfg.get("float_offset_x", 14)),
+            offset_y=int(self.cfg.get("float_offset_y", 16)),
+        )
         self.floating.clicked.connect(self._on_floating_clicked)
 
         self.monitor = SelectionMonitor(delay_ms=int(self.cfg.get("delay_ms", 300)))
@@ -192,6 +196,14 @@ class TranslatorApp(QObject):
         except Exception:
             pass
         self.monitor.set_delay(int(self.cfg.get("delay_ms", 300)))
+        try:
+            self.floating.configure(
+                size=int(self.cfg.get("float_size", 38)),
+                offset_x=int(self.cfg.get("float_offset_x", 14)),
+                offset_y=int(self.cfg.get("float_offset_y", 16)),
+            )
+        except Exception:
+            pass
         if self.cfg.get("hotkey") != old.get("hotkey"):
             self.monitor.set_hotkey(self.cfg.get("hotkey", "Ctrl+Alt+T"))
 

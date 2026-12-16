@@ -22,6 +22,7 @@ from PyQt5.QtWidgets import (
 )
 
 from .constants import (
+    API_PROTOCOLS,
     DEFAULT_CONFIG,
     FONT_SIZE_CHOICES,
     PROVIDER_PRESETS,
@@ -120,8 +121,13 @@ class SettingsWindow(QWidget):
         self.preset_combo.currentTextChanged.connect(self._on_preset_changed)
         lay.addLayout(self._row("服务商", self.preset_combo))
 
+        self.protocol_combo = ComboBox()
+        for code, label in API_PROTOCOLS:
+            self.protocol_combo.addItem(label, code)
+        lay.addLayout(self._row("接口协议", self.protocol_combo))
+
         self.base_edit = QLineEdit()
-        self.base_edit.setPlaceholderText("https://api.openai.com/v1")
+        self.base_edit.setPlaceholderText("OpenAI 兼容或 Anthropic 兼容接口地址")
         lay.addLayout(self._row("Base URL", self.base_edit))
 
         self.key_edit = QLineEdit()
@@ -228,6 +234,30 @@ class SettingsWindow(QWidget):
         row.addWidget(self._field_auto("开机自启"))
         row.addWidget(self.autostart_switch)
         lay.addLayout(row)
+
+        self.float_size_spin = self._spin(24, 72, 38, suffix=" px")
+        self.float_size_spin.setFixedWidth(66)
+        self.float_ox_spin = self._spin(-200, 200, 14, suffix=" px")
+        self.float_ox_spin.setFixedWidth(78)
+        self.float_oy_spin = self._spin(-200, 200, 16, suffix=" px")
+        self.float_oy_spin.setFixedWidth(78)
+        pos_tip = "相对鼠标位置（像素）：正数在右侧/下方，负数在左侧/上方"
+        self.float_ox_spin.setToolTip("水平偏移：" + pos_tip)
+        self.float_oy_spin.setToolTip("垂直偏移：" + pos_tip)
+        self.float_size_spin.setToolTip("悬浮“译”按钮的直径（像素）")
+        row2 = QHBoxLayout()
+        row2.setSpacing(8)
+        row2.addWidget(self._field_auto("悬浮按钮"))
+        row2.addWidget(self._field_auto("大小"))
+        row2.addWidget(self.float_size_spin)
+        row2.addSpacing(6)
+        row2.addWidget(self._field_auto("水平偏移"))
+        row2.addWidget(self.float_ox_spin)
+        row2.addSpacing(6)
+        row2.addWidget(self._field_auto("垂直偏移"))
+        row2.addWidget(self.float_oy_spin)
+        row2.addStretch(1)
+        lay.addLayout(row2)
         bl.addWidget(box)
 
         # ---- 底部按钮 ----
@@ -251,6 +281,7 @@ class SettingsWindow(QWidget):
 
         self._combos = [
             self.preset_combo,
+            self.protocol_combo,
             self.target_combo,
             self.style_combo,
             self.trigger_combo,
@@ -326,6 +357,8 @@ class SettingsWindow(QWidget):
             if provider not in PROVIDER_PRESETS:
                 provider = "自定义"
             self.preset_combo.setCurrentText(provider)
+            pidx = self.protocol_combo.findData(cfg.get("api_protocol", "openai"))
+            self.protocol_combo.setCurrentIndex(max(0, pidx))
             self.base_edit.setText(cfg.get("base_url", ""))
             self.key_edit.setText(cfg.get("api_key", ""))
             self.model_edit.setText(cfg.get("model", ""))
@@ -342,6 +375,9 @@ class SettingsWindow(QWidget):
             fidx = self.font_combo.findData(cfg.get("font_size", "medium"))
             self.font_combo.setCurrentIndex(max(0, fidx))
             self.autostart_switch.setChecked(bool(cfg.get("autostart", False)))
+            self.float_size_spin.setValue(int(cfg.get("float_size", 38)))
+            self.float_ox_spin.setValue(int(cfg.get("float_offset_x", 14)))
+            self.float_oy_spin.setValue(int(cfg.get("float_offset_y", 16)))
             self.test_status.setText("")
             self._form_hint.setText("")
         finally:
@@ -353,6 +389,7 @@ class SettingsWindow(QWidget):
         cfg = dict(DEFAULT_CONFIG)
         cfg.update(self._cfg)
         cfg["provider"] = self.preset_combo.currentText()
+        cfg["api_protocol"] = self.protocol_combo.currentData() or "openai"
         cfg["base_url"] = self.base_edit.text().strip()
         cfg["api_key"] = self.key_edit.text().strip()
         cfg["model"] = self.model_edit.text().strip()
@@ -366,6 +403,9 @@ class SettingsWindow(QWidget):
         cfg["delay_ms"] = int(self.delay_spin.value())
         cfg["max_chars"] = int(self.max_chars_spin.value())
         cfg["font_size"] = self.font_combo.currentData() or "medium"
+        cfg["float_size"] = int(self.float_size_spin.value())
+        cfg["float_offset_x"] = int(self.float_ox_spin.value())
+        cfg["float_offset_y"] = int(self.float_oy_spin.value())
         cfg["autostart"] = bool(self.autostart_switch.isChecked())
         return cfg
 
@@ -384,6 +424,10 @@ class SettingsWindow(QWidget):
         if preset and name != "自定义":
             self.base_edit.setText(preset["base_url"])
             self.model_edit.setText(preset["model"])
+            proto = preset.get("protocol") or "openai"
+            idx = self.protocol_combo.findData(proto)
+            if idx >= 0:
+                self.protocol_combo.setCurrentIndex(idx)
 
     def _on_save(self):
         cfg = self._collect()
