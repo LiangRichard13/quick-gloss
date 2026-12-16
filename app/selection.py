@@ -155,6 +155,7 @@ class SelectionMonitor(QObject):
     sigGesture = pyqtSignal(int, int, str)
     sigPress = pyqtSignal(int, int, str, bool)
     sigHotkey = pyqtSignal()
+    sigScreenshotHotkey = pyqtSignal()
     sigHotkeyError = pyqtSignal(str)
 
     DRAG_THRESHOLD = 8  # 像素
@@ -167,6 +168,7 @@ class SelectionMonitor(QObject):
         self._mouse_listener = None
         self._hotkey_listener = None
         self._hotkey_seq = None
+        self._shot_hotkey_seq = None
         self._paused = False
 
         # 鼠标状态（仅监听线程访问）
@@ -191,9 +193,11 @@ class SelectionMonitor(QObject):
             return 0.5
 
     # ---------- 生命周期 ----------
-    def start(self, hotkey_seq: str = None):
+    def start(self, hotkey_seq: str = None, shot_hotkey_seq: str = None):
         if hotkey_seq is not None:
             self._hotkey_seq = hotkey_seq
+        if shot_hotkey_seq is not None:
+            self._shot_hotkey_seq = shot_hotkey_seq
         self._paused = False
         self._start_mouse()
         self._start_hotkey()
@@ -203,19 +207,24 @@ class SelectionMonitor(QObject):
 
     def set_hotkey(self, seq: str):
         self._hotkey_seq = seq
-        if not self._paused:
-            self._stop_hotkey()
-            self._start_hotkey()
+        self._restart_hotkey()
+
+    def set_screenshot_hotkey(self, seq: str):
+        self._shot_hotkey_seq = seq
+        self._restart_hotkey()
+
+    def _restart_hotkey(self):
+        self._stop_hotkey()
+        self._start_hotkey()
 
     def set_paused(self, paused: bool):
+        # 暂停仅停止鼠标划词与划词快捷键；截图快捷键始终可用
         self._paused = bool(paused)
         if self._paused:
             self._cancel_pending()
             self._stop_mouse()
-            self._stop_hotkey()
         else:
             self._start_mouse()
-            self._start_hotkey()
 
     def shutdown(self):
         self._cancel_pending()
@@ -373,15 +382,29 @@ class SelectionMonitor(QObject):
 
     # ---------- 全局快捷键 ----------
     def _start_hotkey(self):
-        if self._hotkey_listener is not None or not self._hotkey_seq:
+        if self._hotkey_listener is not None:
             return
-        spec = qt_to_pynput_hotkey(self._hotkey_seq)
-        if not spec:
-            self.sigHotkeyError.emit(f"快捷键格式无效：{self._hotkey_seq}")
+        mapping = {}
+        invalid = []
+        if self._hotkey_seq:
+            spec = qt_to_pynput_hotkey(self._hotkey_seq)
+            if spec:
+                mapping[spec] = self._on_hotkey
+            else:
+                invalid.append(self._hotkey_seq)
+        if self._shot_hotkey_seq:
+            spec2 = qt_to_pynput_hotkey(self._shot_hotkey_seq)
+            if spec2 and spec2 not in mapping:
+                mapping[spec2] = self._on_shot_hotkey
+            elif not spec2:
+                invalid.append(self._shot_hotkey_seq)
+        for bad in invalid:
+            self.sigHotkeyError.emit(f"快捷键格式无效：{bad}")
+        if not mapping:
             return
         try:
-            dlog('register hotkey', spec)
-            self._hotkey_listener = keyboard.GlobalHotKeys({spec: self._on_hotkey})
+            dlog('register hotkeys', ','.join(mapping.keys()))
+            self._hotkey_listener = keyboard.GlobalHotKeys(mapping)
             self._hotkey_listener.daemon = True
             self._hotkey_listener.start()
         except Exception as exc:
@@ -398,4 +421,9 @@ class SelectionMonitor(QObject):
             self._hotkey_listener = None
 
     def _on_hotkey(self):
+        if self._paused:
+            return
         self.sigHotkey.emit()
+
+    def _on_shot_hotkey(self):
+        self.sigScreenshotHotkey.emit()

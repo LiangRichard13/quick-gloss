@@ -219,6 +219,22 @@ class SettingsWindow(QWidget):
         lay.addLayout(row2)
         bl.addWidget(box)
 
+        # ---- 截图翻译（VLM） ----
+        box, lay = self._section("截图翻译（VLM）")
+        self.shot_hotkey_edit = QKeySequenceEdit()
+        self.shot_hotkey_edit.setToolTip("按下后进入全屏框选截图并翻译；留空则仅通过托盘菜单触发")
+        shot_row = QHBoxLayout()
+        shot_row.setSpacing(8)
+        shot_row.addWidget(self._field("截图快捷键"))
+        shot_row.addWidget(self.shot_hotkey_edit, 1)
+        lay.addLayout(shot_row)
+        self.vlm_model_edit = QLineEdit()
+        self.vlm_model_edit.setPlaceholderText(
+            "留空复用当前模型；需支持图片输入，如 deepseek-flash / glm-5.3-flash / gpt-6.2-sol / claude-sonnet-5"
+        )
+        lay.addLayout(self._row("识别模型", self.vlm_model_edit))
+        bl.addWidget(box)
+
         # ---- 外观与启动 ----
         box, lay = self._section("外观与启动")
         self.font_combo = ComboBox()
@@ -369,6 +385,8 @@ class SettingsWindow(QWidget):
             idx = self.trigger_combo.findData(cfg.get("trigger_mode", "button"))
             self.trigger_combo.setCurrentIndex(max(0, idx))
             self.hotkey_edit.setKeySequence(QKeySequence(cfg.get("hotkey", "Ctrl+Alt+T")))
+            self.shot_hotkey_edit.setKeySequence(QKeySequence(cfg.get("screenshot_hotkey", "Ctrl+Alt+S")))
+            self.vlm_model_edit.setText(cfg.get("vlm_model", ""))
             self.min_chars_spin.setValue(int(cfg.get("min_chars", 2)))
             self.delay_spin.setValue(int(cfg.get("delay_ms", 300)))
             self.max_chars_spin.setValue(int(cfg.get("max_chars", 5000)))
@@ -399,6 +417,9 @@ class SettingsWindow(QWidget):
         cfg["trigger_mode"] = self.trigger_combo.currentData() or "button"
         full = self.hotkey_edit.keySequence().toString()
         cfg["hotkey"] = full.split(",")[0].strip()
+        full_shot = self.shot_hotkey_edit.keySequence().toString()
+        cfg["screenshot_hotkey"] = full_shot.split(",")[0].strip() if full_shot.strip() else ""
+        cfg["vlm_model"] = self.vlm_model_edit.text().strip()
         cfg["min_chars"] = int(self.min_chars_spin.value())
         cfg["delay_ms"] = int(self.delay_spin.value())
         cfg["max_chars"] = int(self.max_chars_spin.value())
@@ -443,6 +464,17 @@ class SettingsWindow(QWidget):
         ):
             self._set_form_hint("快捷键无效：需为 修饰键 + 主键，如 Ctrl+Alt+T")
             return
+        shot_seq = cfg["screenshot_hotkey"]
+        if shot_seq:
+            shot_spec = qt_to_pynput_hotkey(shot_seq)
+            if shot_spec is None or not any(
+                m in shot_spec for m in ("<ctrl>", "<alt>", "<shift>", "<cmd>")
+            ):
+                self._set_form_hint("截图快捷键无效：留空可禁用快捷键，或使用 修饰键 + 主键（如 Ctrl+Alt+S）")
+                return
+            if shot_spec == spec:
+                self._set_form_hint("截图快捷键不能与划词快捷键相同")
+                return
         self._set_form_hint("")
         self.saved.emit(cfg)
         self.hide()

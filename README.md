@@ -5,8 +5,8 @@
 <h1 align="center">QuickGloss</h1>
 
 <p align="center">
-  <strong>A lightweight Windows tray utility that translates any selected text with OpenAI-compatible or Anthropic-compatible LLM APIs.</strong><br>
-  Streaming Markdown + LaTeX popup, context-aware academic/technical tone, and clipboard-safe word capture.
+  <strong>A lightweight Windows tray utility that translates any selected text — and text inside screenshots — with OpenAI-compatible or Anthropic-compatible LLM / VLM APIs.</strong><br>
+  Streaming Markdown + LaTeX popup, context-aware academic/technical tone, clipboard-safe word capture, and region-screenshot translation.
 </p>
 
 <p align="center">
@@ -16,7 +16,7 @@
   <a href="README.zh-CN.md"><img alt="中文说明" src="https://img.shields.io/badge/lang-简体中文-6B7280"></a>
 </p>
 
-QuickGloss lives in the Windows system tray and watches for text selections in any application — browsers, PDF readers, Office, WeChat, terminals, IDEs. Highlight a word, a sentence, or a paragraph, and QuickGloss sends it to any OpenAI-compatible (`/chat/completions`) or Anthropic-compatible (`/v1/messages`) model — DeepSeek, Zhipu GLM (including its Anthropic endpoint), Anthropic Claude, OpenAI, Qwen, or your own gateway — and renders a streamed translation in a sleek popup next to your cursor. Mathematical formulas are rendered with a bundled offline KaTeX, so papers and technical documents keep their equations intact.
+QuickGloss lives in the Windows system tray and watches for text selections in any application — browsers, PDF readers, Office, WeChat, terminals, IDEs. Highlight a word, a sentence, or a paragraph, and QuickGloss sends it to any OpenAI-compatible (`/chat/completions`) or Anthropic-compatible (`/v1/messages`) model — DeepSeek, Zhipu GLM (including its Anthropic endpoint), Anthropic Claude, OpenAI, Qwen, or your own gateway — and renders a streamed translation in a sleek popup next to your cursor. Mathematical formulas are rendered with a bundled offline KaTeX, so papers and technical documents keep their equations intact. Press `Ctrl+Alt+S` (or choose **截图翻译** in the tray menu), drag over any screen region, and QuickGloss sends the PNG to a vision-capable model (VLM) to recognize and translate the text inside the image into your target language.
 
 ## Screenshots
 
@@ -46,6 +46,14 @@ QuickGloss lives in the Windows system tray and watches for text selections in a
 - **Output rules**: translation only (no commentary), Markdown structure preserved, LaTeX formulas kept intact, proper nouns / abbreviations / URLs / code identifiers untouched.
 - **Connection test**: verify Base URL, API key and model from the Settings window with one click.
 - **Resilience**: if a provider rejects the `temperature` parameter, the request is retried without it automatically. If a streaming response carries no visible text (some gateways or thinking models), QuickGloss falls back to a single non-streaming request; if the model still returns only reasoning content or an empty answer, a precise message is shown with a Retry button. Non-standard HTTP 200 error bodies (e.g. `{"code":500,"msg":"404 NOT_FOUND"}`) are surfaced with the real server message instead of a generic empty-content error.
+
+### Screenshot translation (VLM)
+- **Triggers**: tray menu **截图翻译** and global hotkey `Ctrl+Alt+S` (configurable; clear the shortcut to disable the hotkey). Pausing selection monitoring does not disable screenshot translation.
+- **Full-screen region selection**: freezes all monitors in a dimmed overlay; drag to select (a size badge is shown) and release to start immediately; `Esc` or right-click cancels. Works across a multi-monitor virtual desktop.
+- **Vision-capable model required**: reuses the current protocol, Base URL, API key, target language, context mode and extra instructions. A separate **VLM model** field can be set in Settings (empty = reuse the current model). No local OCR is performed — the image goes straight to your VLM; text-only models surface the provider error.
+- **Output**: translation of the text visible in the image only (no image description), preserving Markdown structure and LaTeX formulas (`$...$`, `$$...$$`). If no text is recognized, a short “no text recognized” note is returned in the target language.
+- **Result**: reuses the result card (streaming, Markdown/LaTeX, copy, pin, click-outside auto-close) with header `截图 → 简体中文` and loading state `正在识别并翻译…`.
+- **Image handling**: lossless PNG; long edges above 2000 px are downscaled proportionally; the screenshot is **not** written to the clipboard.
 
 ### Result card
 - Frameless rounded card with a soft shadow, positioned near the cursor and flipped or clamped to stay on-screen.
@@ -79,7 +87,8 @@ Prebuilt portable builds are published on [GitHub Releases](https://github.com/L
 
 | Release | Asset | Notes |
 | --- | --- | --- |
-| v1.1.0 | `QuickGloss-v1.1.0-win64-portable.zip` | Anthropic-compatible protocol support (Messages API streaming + non-stream fallback), new presets (Zhipu GLM Anthropic endpoint, Anthropic Claude), Zhipu preset model `glm-4.7`, provider error surfacing inside HTTP 200 bodies, improved 400/429 diagnostics |
+| v1.2.0 | `QuickGloss-v1.2.0-win64-portable.zip` | Screenshot translation (VLM): tray menu + `Ctrl+Alt+S` full-screen region capture, optional dedicated VLM model, PNG ≤ 2000 px, reuses the result card; refreshed 2026 provider model presets |
+| v1.1.0 | `QuickGloss-v1.1.0-win64-portable.zip` | Anthropic-compatible protocol support (Messages API streaming + non-stream fallback), new presets (Zhipu GLM Anthropic endpoint, Anthropic Claude), provider error surfacing inside HTTP 200 bodies, improved 400/429 diagnostics |
 | v1.0.1 | `QuickGloss-v1.0.1-win64-portable.zip` | Bug-fix release: I-beam text-cursor filtering (no more window-drag false triggers), Shift+click selection support, empty-stream non-stream fallback, settings alignment fix |
 | v1.0.0 | `QuickGloss-v1.0.0-win64-portable.zip` | Windows 10/11 x64; unzip and run `WordTranslator.exe`, no Python installation required |
 
@@ -121,6 +130,8 @@ The output is `dist\WordTranslator\WordTranslator.exe`. Distribute the **whole `
 | Trigger | Min characters | Selections shorter than this are ignored (default 2) |
 | Trigger | Trigger delay | Quiet period after mouse release before a gesture fires (default 300 ms) |
 | Trigger | Max characters | Selections above this limit ask for confirmation (default 5,000) |
+| Screenshot (VLM) | Screenshot hotkey | Global hotkey to start region-capture translation (default `Ctrl+Alt+S`; leave empty to disable) |
+| Screenshot (VLM) | VLM model | Model used to read and translate text in screenshots (`vlm_model`); empty = reuse the current model; must accept image input |
 | Appearance & startup | Result font size | Small / Medium / Large |
 | Appearance & startup | Floating button size / offsets | Diameter 24–72 px (`float_size`) and X/Y offset from the cursor (`float_offset_x`, `float_offset_y`); positive = right/down, negative = left/up |
 | Appearance & startup | Launch at login | Adds or removes the HKCU Run entry |
@@ -134,7 +145,9 @@ The output is `dist\WordTranslator\WordTranslator.exe`. Distribute the **whole `
   "api_protocol": "openai",
   "base_url": "https://api.deepseek.com",
   "api_key": "",
-  "model": "deepseek-chat",
+  "model": "deepseek-flash",
+  "vlm_model": "",
+  "screenshot_hotkey": "Ctrl+Alt+S",
   "target_lang": "简体中文",
   "style_mode": "auto",
   "extra_prompt": "",
@@ -155,15 +168,17 @@ The output is `dist\WordTranslator\WordTranslator.exe`. Distribute the **whole `
 
 ### Provider presets
 
-| Provider | Protocol | Base URL | Default model |
-| --- | --- | --- | --- |
-| DeepSeek | OpenAI-compatible | `https://api.deepseek.com` | `deepseek-chat` |
-| Zhipu GLM | OpenAI-compatible | `https://open.bigmodel.cn/api/paas/v4` | `glm-4.7` |
-| Zhipu GLM（Anthropic） | Anthropic-compatible | `https://open.bigmodel.cn/api/anthropic` | `glm-4.7` |
-| Anthropic Claude | Anthropic-compatible | `https://api.anthropic.com` | `claude-sonnet-4-5` |
-| OpenAI | OpenAI-compatible | `https://api.openai.com/v1` | `gpt-4o-mini` |
-| Qwen (DashScope) | OpenAI-compatible | `https://dashscope.aliyuncs.com/compatible-mode/v1` | `qwen-plus` |
-| Custom | user-selected | any `/chat/completions` or `/v1/messages` endpoint | user-defined |
+Model presets were refreshed in December 2026 from each provider's current documentation; many older identifiers (such as `deepseek-chat`, `glm-4-flash`, `gpt-4o-mini`, `qwen-plus`, `claude-sonnet-4-5`) have been retired or superseded. You can always type any model name supported by your account.
+
+| Provider | Protocol | Base URL | Default model | Vision / notes |
+| --- | --- | --- | --- | --- |
+| DeepSeek | OpenAI-compatible | `https://api.deepseek.com` | `deepseek-flash` | `deepseek-flash` accepts image input (VLM); `deepseek-v4-pro` is text-only; both have 1M context |
+| Zhipu GLM | OpenAI-compatible | `https://open.bigmodel.cn/api/paas/v4` | `glm-5.3-flash` | `glm-5.3-flash` is natively multimodal (image input); flagship `glm-5.4`; vision models include `glm-5v-turbo`, `glm-4.6v`, `glm-4.6v-flash`, `glm-4.1v-thinking-flash` |
+| Zhipu GLM（Anthropic） | Anthropic-compatible | `https://open.bigmodel.cn/api/anthropic` | `glm-5.3-flash` | Same model names via the Anthropic Messages protocol |
+| Anthropic Claude | Anthropic-compatible | `https://api.anthropic.com` | `claude-sonnet-5` | Claude models accept images; other current IDs include `claude-opus-5-5`, `claude-haiku-5-5`, `claude-sonnet-4-6`, `claude-fable-5-2` |
+| OpenAI | OpenAI-compatible | `https://api.openai.com/v1` | `gpt-6.2-sol` | `gpt-6.2-sol` accepts text and images (faster/lower-cost); flagship `gpt-6.2-astra`; `gpt-6.1-terra` supports visual reasoning |
+| Qwen (DashScope) | OpenAI-compatible | `https://dashscope.aliyuncs.com/compatible-mode/v1` | `qwen3.8-flash` | Text models: `qwen3.8-flash`, `qwen3.7-plus`, `qwen4-max`; vision understanding: `qwen3.7-plus`, `qwen4-max`, `qwen3.8-omni-flash` |
+| Custom | user-selected | any `/chat/completions` or `/v1/messages` endpoint | user-defined | Depends on your model / gateway |
 
 ## How it works
 1. A global low-level mouse hook (pynput) tracks press/move/release to recognize drag selections, double-clicks and triple-clicks. The hotkey listener runs on a separate keyboard hook.
@@ -172,6 +187,7 @@ The output is `dist\WordTranslator\WordTranslator.exe`. Distribute the **whole `
 4. The source script is detected locally and the target direction is chosen. A system prompt with register/style rules plus the selected text are sent as a streaming request — `/chat/completions` for OpenAI-compatible endpoints, or `/v1/messages` (with `x-api-key` + `anthropic-version` headers and `system` split out) for Anthropic-compatible endpoints.
 5. Chunks arrive on a worker thread and are marshalled to the UI thread through Qt signals. The result card re-renders Markdown every ~70 ms inside a `QWebEngineView` and grows its height up to 72% of the screen work area before scrolling.
 6. The card follows the system theme, opens near the cursor, and closes on outside click through both the global mouse hook and the window deactivation event.
+7. Screenshot translation freezes every monitor with `QScreen.grabWindow`, crops the selected rectangle from the per-monitor captures, encodes it as PNG (downscaled if the long edge exceeds 2000 px) and sends it to the VLM with an image-text-translation prompt — an `image_url` data URI for OpenAI-compatible endpoints, or a base64 `image` block for Anthropic-compatible endpoints.
 
 ## Project structure
 ```
@@ -179,7 +195,8 @@ main.py                  Entry point: HighDPI, single-instance app, --smoke-test
 app/
   constants.py           Constants, presets, default configuration
   config.py              Config load/save, dark-mode detection, autostart registry helpers
-  translator.py          Script detection, language direction, prompts, OpenAI streaming client, protocol dispatch, error mapping
+  translator.py          Script detection, language direction, prompts (text + screenshot/VLM), OpenAI streaming client, protocol dispatch, error mapping
+  screenshot.py          Full-screen multi-monitor screenshot overlay, region crop/compose, PNG base64 encoding
   anthropic_client.py    Anthropic Messages API client (SSE streaming, thinking blocks, non-stream fallback, connection test)
   errors.py              Shared exception types (EmptyResponseError, ProviderAPIError)
   clipboard_util.py      Clipboard snapshot/restore, synthetic Ctrl+C
@@ -203,7 +220,8 @@ scripts/
   dev_mock_test.py       End-to-end test against a local mock OpenAI streaming server
   dev_edge_test.py       Edge-flow test: over-limit prompt, connection error, missing API key
   dev_frozen_e2e.py      GUI end-to-end test driving the frozen EXE via synthetic mouse events
-  dev_smoke_api.py       Runs frozen EXE --smoke-test against a mock server (connection + streaming)
+  dev_smoke_api.py       Runs frozen EXE --smoke-test against a mock OpenAI server (connection + streaming)
+  dev_smoke_anthropic.py Runs frozen EXE --smoke-test against a mock Anthropic server (connection + streaming)
   patch_build_dlls.py    Post-build DLL dependency patching for conda environments
   make_icon.py           Generates assets/app.ico and app.png (Pillow)
 build.bat                PyInstaller build script
@@ -216,10 +234,11 @@ requirements-build.txt   Build dependencies (PyInstaller)
 - **Clipboard content not restored perfectly**: QuickGloss snapshots every clipboard format it can read; exotic formats or clipboard managers that intercept the copy may prevent a perfect restore.
 - **Proxy / network errors**: the OpenAI SDK (httpx) honors system and environment proxies. If a local proxy blocks the API host or loopback addresses, configure the proxy to bypass it or set `NO_PROXY=127.0.0.1,localhost` (and the API host if needed).
 - **HTTP errors**: 401 bad API key, 403 permission/model access, 404 wrong Base URL or model, 429 rate/credit limit, 5xx gateway errors — each is mapped to a readable message in the card, which offers **Retry** or **Open Settings** where relevant. If a gateway returns HTTP 200 with an error body (e.g. `{"code":500,"msg":"404 NOT_FOUND"}`), that server message is surfaced too.
-- **Wrong Base URL / model**: match the **Protocol** setting to the endpoint. For Zhipu GLM, either use `https://open.bigmodel.cn/api/paas/v4` with **OpenAI-compatible**, or use `https://open.bigmodel.cn/api/anthropic` with **Anthropic-compatible** (the `智谱 GLM（Anthropic）` preset fills both automatically). Anthropic's official API uses `https://api.anthropic.com` with **Anthropic-compatible**. Verify your model name (for Zhipu you can list models with `GET https://open.bigmodel.cn/api/paas/v4/models` and your API key); the Zhipu presets default to `glm-4.7`.
+- **Wrong Base URL / model**: match the **Protocol** setting to the endpoint. For Zhipu GLM, either use `https://open.bigmodel.cn/api/paas/v4` with **OpenAI-compatible**, or use `https://open.bigmodel.cn/api/anthropic` with **Anthropic-compatible** (the `智谱 GLM（Anthropic）` preset fills both automatically). Anthropic's official API uses `https://api.anthropic.com` with **Anthropic-compatible**. Verify your model name (for Zhipu you can list models with `GET https://open.bigmodel.cn/api/paas/v4/models` and your API key); presets default to `deepseek-flash`, `glm-5.3-flash`, `claude-sonnet-5`, `gpt-6.2-sol` and `qwen3.8-flash` (Dec 2026).
 - **Logs**: uncaught exceptions in windowed mode are appended to `%APPDATA%\WordTranslator\error.log`.
 - **Event trace**: set the environment variable `WT_DEBUG_LOG=<path>` before launching to log mouse gestures, clipboard capture, request start/completion and exceptions to that file. There is no overhead when it is unset.
-- **Hotkey fails to register**: choose a combination with `Ctrl` / `Alt` / `Shift` plus a letter, digit or F-key in Settings; a tray notification is shown if registration fails.
+- **Hotkey fails to register**: choose a combination with `Ctrl` / `Alt` / `Shift` plus a letter, digit or F-key in Settings; a tray notification is shown if registration fails. The screenshot hotkey must differ from the selection hotkey.
+- **Screenshot translation errors**: a vision-capable model (VLM) is required. If the provider reports that images are unsupported or invalid, set a VLM model in Settings (e.g. `deepseek-flash`, `glm-5.3-flash`, `gpt-6.2-sol`, `claude-sonnet-5`, `qwen3.7-plus`). A `402 Insufficient Balance` error comes from your provider account (for example DeepSeek with zero balance).
 
 ## Known limitations
 - Windows only (uses Win32 extended window styles, the registry, clipboard sequence numbers and Qt WebEngine).
@@ -227,6 +246,7 @@ requirements-build.txt   Build dependencies (PyInstaller)
 - Elevated (Administrator) windows cannot receive synthetic input from a non-elevated QuickGloss.
 - Some applications that block synthetic keystrokes cannot be captured.
 - Selection is recognized when the press point shows the system I-beam (text) cursor. A few applications that draw a custom text cursor may not show the floating button; use the global hotkey there.
+- Screenshot translation requires a vision-capable model and sends the selected image region to your configured provider. Screenshots are neither saved to disk nor copied to the clipboard.
 - The API key is stored in plain text in `%APPDATA%\WordTranslator\config.json`.
 - The standalone build is large (~370 MB) because it embeds Chromium via Qt WebEngine.
 
@@ -239,6 +259,7 @@ python scripts/dev_mock_test.py          # End-to-end test against a mock OpenAI
 python scripts/dev_edge_test.py          # Error / over-limit / missing-API-key flows
 python scripts/dev_smoke_api.py          # Frozen EXE API self-test against a mock server
 python scripts/dev_frozen_e2e.py         # Frozen EXE GUI end-to-end test (synthetic mouse)
+WT_SMOKE_SCREENSHOT=1 python main.py --smoke-test  # Smoke test incl. screenshot overlay crop/encode
 python main.py --smoke-test              # Startup smoke test (quits after 2.5 s)
 python main.py --render-test out.png     # Render sample Markdown/LaTeX in a result card and screenshot it
 build.bat                                # Build the portable EXE with PyInstaller

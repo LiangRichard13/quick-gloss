@@ -150,6 +150,19 @@ def main():
                     status += f" | A_STREAM LEN={len(res)}"
                 except Exception as exc:
                     status += f" | A_STREAM FAIL={type(exc).__name__}:{str(exc)[:200]}"
+            if os.environ.get("WT_SMOKE_SCREENSHOT"):
+                try:
+                    from PyQt5.QtCore import QRect
+
+                    from app.screenshot import ScreenshotOverlay, image_to_png_base64
+
+                    overlay = ScreenshotOverlay()
+                    shot_img, shot_rect = overlay._crop_selection(QRect(10, 10, 200, 120))
+                    shot_b64 = image_to_png_base64(shot_img)
+                    status += f" | SHOT OK {shot_img.width()}x{shot_img.height()} b64={len(shot_b64)} rect={shot_rect.width()}x{shot_rect.height()}"
+                    overlay.deleteLater()
+                except Exception as exc:
+                    status += f" | SHOT FAIL={type(exc).__name__}:{str(exc)[:200]}"
             marker = os.environ.get("WT_SMOKE_FILE")
             if marker:
                 try:

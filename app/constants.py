@@ -31,12 +31,12 @@ API_PROTOCOLS = [
 ]
 
 PROVIDER_PRESETS = {
-    "DeepSeek": {"base_url": "https://api.deepseek.com", "model": "deepseek-chat", "protocol": "openai"},
-    "智谱 GLM": {"base_url": "https://open.bigmodel.cn/api/paas/v4", "model": "glm-4.7", "protocol": "openai"},
-    "智谱 GLM（Anthropic）": {"base_url": "https://open.bigmodel.cn/api/anthropic", "model": "glm-4.7", "protocol": "anthropic"},
-    "Anthropic Claude": {"base_url": "https://api.anthropic.com", "model": "claude-sonnet-4-5", "protocol": "anthropic"},
-    "OpenAI": {"base_url": "https://api.openai.com/v1", "model": "gpt-4o-mini", "protocol": "openai"},
-    "通义千问": {"base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1", "model": "qwen-plus", "protocol": "openai"},
+    "DeepSeek": {"base_url": "https://api.deepseek.com", "model": "deepseek-flash", "protocol": "openai"},
+    "智谱 GLM": {"base_url": "https://open.bigmodel.cn/api/paas/v4", "model": "glm-5.3-flash", "protocol": "openai"},
+    "智谱 GLM（Anthropic）": {"base_url": "https://open.bigmodel.cn/api/anthropic", "model": "glm-5.3-flash", "protocol": "anthropic"},
+    "Anthropic Claude": {"base_url": "https://api.anthropic.com", "model": "claude-sonnet-5", "protocol": "anthropic"},
+    "OpenAI": {"base_url": "https://api.openai.com/v1", "model": "gpt-6.2-sol", "protocol": "openai"},
+    "通义千问": {"base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1", "model": "qwen3.8-flash", "protocol": "openai"},
     "自定义": {"base_url": "", "model": "", "protocol": ""},
 }
 
@@ -53,7 +53,9 @@ DEFAULT_CONFIG = {
     "api_protocol": "openai",
     "base_url": "https://api.deepseek.com",
     "api_key": "",
-    "model": "deepseek-chat",
+    "model": "deepseek-flash",
+    "vlm_model": "",
+    "screenshot_hotkey": "Ctrl+Alt+S",
     "target_lang": "简体中文",
     "style_mode": "auto",
     "extra_prompt": "",

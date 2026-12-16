@@ -19,7 +19,7 @@ from .result_window import ResultWindow
 from .selection import SelectionMonitor
 from .settings_window import SettingsWindow
 from .theme import current_palette, menu_qss
-from .translator import build_messages, decide_direction, friendly_error, stream_translate
+from .translator import build_messages, build_screenshot_messages, decide_direction, friendly_error, stream_translate
 
 SERVER_NAME = "WordTranslator-SingleInstance"
 
@@ -64,6 +64,7 @@ class TranslatorApp(QObject):
         self._req_counter = 0
         self._clip_state = None
         self._settings = None
+        self._overlay = None
 
         if not self._acquire_single_instance():
             sys.exit(0)
@@ -91,8 +92,12 @@ class TranslatorApp(QObject):
         self.monitor.sigGesture.connect(self._on_gesture)
         self.monitor.sigPress.connect(self._on_global_press)
         self.monitor.sigHotkey.connect(self._on_hotkey)
+        self.monitor.sigScreenshotHotkey.connect(self._on_screenshot_hotkey)
         self.monitor.sigHotkeyError.connect(self._on_hotkey_error)
-        self.monitor.start(self.cfg.get("hotkey", "Ctrl+Alt+T"))
+        self.monitor.start(
+            self.cfg.get("hotkey", "Ctrl+Alt+T"),
+            self.cfg.get("screenshot_hotkey", "Ctrl+Alt+S"),
+        )
         dlog('app started; api_key_set=', bool((self.cfg.get('api_key') or '').strip()), 'base_url=', self.cfg.get('base_url'), 'model=', self.cfg.get('model'), 'trigger=', self.cfg.get('trigger_mode'))
 
         # 首次运行尚未配置 API Key 时，自动打开设置窗口
@@ -141,6 +146,8 @@ class TranslatorApp(QObject):
         menu.setStyleSheet(menu_qss(p))
         act_settings = menu.addAction("设置…")
         act_settings.triggered.connect(self.open_settings)
+        act_screenshot = menu.addAction("截图翻译")
+        act_screenshot.triggered.connect(self._start_screenshot_capture)
         self.act_pause = menu.addAction("暂停划词监控")
         self.act_pause.setCheckable(True)
         self.act_pause.toggled.connect(self._on_pause_toggled)
@@ -206,6 +213,8 @@ class TranslatorApp(QObject):
             pass
         if self.cfg.get("hotkey") != old.get("hotkey"):
             self.monitor.set_hotkey(self.cfg.get("hotkey", "Ctrl+Alt+T"))
+        if self.cfg.get("screenshot_hotkey", "") != old.get("screenshot_hotkey", ""):
+            self.monitor.set_screenshot_hotkey(self.cfg.get("screenshot_hotkey", ""))
 
     # ---------- 全局鼠标/键盘信号 ----------
     def _on_gesture(self, x: int, y: int, kind: str):
@@ -225,6 +234,45 @@ class TranslatorApp(QObject):
             return
         pos = QCursor.pos()
         self.trigger_translation(pos.x(), pos.y())
+
+    def _on_screenshot_hotkey(self):
+        self._start_screenshot_capture()
+
+    def _start_screenshot_capture(self):
+        if self._overlay is not None:
+            return
+        try:
+            from .screenshot import ScreenshotOverlay
+        except Exception as exc:
+            dlog("screenshot import failed", repr(exc))
+            return
+        self.floating.hide()
+        self._close_unpinned_results()
+        overlay = ScreenshotOverlay()
+        overlay.finished.connect(self._on_screenshot_finished)
+        self._overlay = overlay
+        overlay.start()
+
+    def _on_screenshot_finished(self, image, rect):
+        overlay = self._overlay
+        self._overlay = None
+        if overlay is not None:
+            try:
+                overlay.deleteLater()
+            except Exception:
+                pass
+        if image is None:
+            return
+        try:
+            from .screenshot import image_to_png_base64
+
+            png_b64 = image_to_png_base64(image)
+        except Exception as exc:
+            dlog("screenshot encode failed", repr(exc))
+            return
+        ax = rect.right() if rect is not None and not rect.isNull() else QCursor.pos().x()
+        ay = rect.bottom() if rect is not None and not rect.isNull() else QCursor.pos().y()
+        self._really_translate_screenshot(png_b64, ax, ay)
 
     def _on_global_press(self, x: int, y: int, button: str, own: bool):
         # 关闭点击位置之外的未固定结果窗口
@@ -340,7 +388,51 @@ class TranslatorApp(QObject):
         self._req_counter += 1
         req_id = self._req_counter
         cancel = threading.Event()
-        self._active = {"id": req_id, "cancel": cancel, "win": win, "text": text, "anchor": (ax, ay)}
+        self._active = {
+            "id": req_id, "cancel": cancel, "win": win, "kind": "text",
+            "text": text, "anchor": (ax, ay),
+        }
+        threading.Thread(
+            target=self._worker_run, args=(req_id, cfg, messages, cancel), daemon=True
+        ).start()
+
+    def _really_translate_screenshot(self, png_b64: str, ax: int, ay: int, reuse=None):
+        cfg = dict(self.cfg)
+        vlm_model = (cfg.get("vlm_model") or "").strip()
+        if vlm_model:
+            cfg["model"] = vlm_model
+        win = reuse or self._create_result_window()
+        if not (cfg.get("api_key") or "").strip() or not (cfg.get("model") or "").strip():
+            win.set_header("未配置接口")
+            win.show_error("尚未配置 API Key 或模型，请先打开设置完成接口配置。", settings_cb=self.open_settings)
+            if reuse is None:
+                win.show_near(ax, ay)
+            return
+        try:
+            effective_target, fallback, _ = decide_direction("", cfg.get("target_lang", "简体中文"))
+        except Exception:
+            effective_target, fallback = cfg.get("target_lang", "简体中文"), "English"
+        header = f"截图 → {effective_target}"
+        messages = build_screenshot_messages(
+            png_b64,
+            effective_target,
+            fallback,
+            cfg.get("style_mode", "auto"),
+            cfg.get("extra_prompt", ""),
+            protocol=(cfg.get("api_protocol") or "openai"),
+        )
+        win.set_header(header)
+        win.show_loading("正在识别并翻译")
+        if reuse is None:
+            win.show_near(ax, ay)
+        self._cancel_current()
+        self._req_counter += 1
+        req_id = self._req_counter
+        cancel = threading.Event()
+        self._active = {
+            "id": req_id, "cancel": cancel, "win": win, "kind": "screenshot",
+            "b64": png_b64, "text": "", "anchor": (ax, ay),
+        }
         threading.Thread(
             target=self._worker_run, args=(req_id, cfg, messages, cancel), daemon=True
         ).start()
@@ -394,7 +486,10 @@ class TranslatorApp(QObject):
         if win is None or win._closed:
             return
         ax, ay = act["anchor"]
-        self._really_translate(act["text"], ax, ay, reuse=win)
+        if act.get("kind") == "screenshot":
+            self._really_translate_screenshot(act.get("b64", ""), ax, ay, reuse=win)
+        else:
+            self._really_translate(act["text"], ax, ay, reuse=win)
 
     def _cancel_current(self):
         act = self._active
@@ -447,6 +542,12 @@ class TranslatorApp(QObject):
             self.floating.hide()
         except Exception:
             pass
+        if self._overlay is not None:
+            try:
+                self._overlay.close()
+            except Exception:
+                pass
+            self._overlay = None
         for w in list(self.result_windows):
             try:
                 w.pinned = False

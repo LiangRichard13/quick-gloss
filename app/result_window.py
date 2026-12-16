@@ -78,6 +78,7 @@ class ResultWindow(QWidget):
         self._ready = False
         self._closed = False
         self._loading = False
+        self._loading_text = "正在翻译"
         self._overlay_has_btn = False
         self._anchor = QPoint(0, 0)
         self._drag_offset = None
@@ -224,13 +225,14 @@ class ResultWindow(QWidget):
             pass
         self._sync_rect()
 
-    def show_loading(self):
+    def show_loading(self, text: str = "正在翻译"):
+        self._loading_text = text or "正在翻译"
         self._raw = ""
         self._pending_text = ""
         self._stream_active = False
         self._dots = 1
         self._loading = True
-        self._show_overlay("正在翻译…", None, None, kind="normal")
+        self._show_overlay(self._loading_text + "…", None, None, kind="normal")
         self._resize_keep_anchor(CODE_LOADING_H)
         self._dots_timer.start()
 
@@ -323,7 +325,7 @@ class ResultWindow(QWidget):
         if not self._loading:
             return
         self._dots = (self._dots % 3) + 1
-        self._overlay_label.setText("正在翻译" + "…" * self._dots)
+        self._overlay_label.setText(self._loading_text + "…" * self._dots)
 
     # ---------- Web 页面 ----------
     def _on_loaded(self, ok: bool):

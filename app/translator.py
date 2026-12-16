@@ -280,6 +280,50 @@ def _stream_translate_openai(cfg: dict, messages: list, cancel_event, on_chunk) 
             pass
 
 
+_SCREENSHOT_PROMPT = """你是一名专业的图片文字识别与翻译引擎。请识别图片中出现的所有文字，并将其翻译为：{target}。
+如果图片中的文字已经主要是{target}，请改译为：{fallback}。
+
+要求：
+1. 只翻译图片中可见的文字，不要描述画面内容，不要补充或猜测图片中没有的信息。
+2. 按图片中的阅读顺序输出并保留原有结构：段落、换行、列表、表格、标题、粗体等，使用 Markdown 格式。
+3. 数学公式必须使用 LaTeX 保留：行内公式用 $...$，独立公式用 $$...$$，不要翻译或改动公式内的符号、上下标与变量名。
+4. 自动判断文字语域（学术论文、技术文档、法律合同、新闻报道、日常交流等）并选用匹配的译风与术语；学术文本须严谨准确、术语采用该学科通行译法。
+5. 仅输出译文本身，不要输出解释、前缀（如“图中文字：”）或译者注。
+6. 如果图片中没有任何可识别的文字，请只用{target}输出一句简短的“未在图片中识别到文字”。"""
+
+
+def build_screenshot_messages(
+    png_base64: str,
+    target: str,
+    fallback: str,
+    style_mode: str = "auto",
+    extra_prompt: str = "",
+    protocol: str = "openai",
+) -> list:
+    """构造截图翻译（VLM）消息：系统提示词 + 图片内容块。"""
+    sys_prompt = _SCREENSHOT_PROMPT.format(target=target, fallback=fallback)
+    style_extra = _STYLE_EXTRA.get(style_mode)
+    if style_extra:
+        sys_prompt += "\n" + style_extra
+    if extra_prompt and extra_prompt.strip():
+        sys_prompt += "\n用户附加要求（优先遵守，但不得违背输出格式约定）：" + extra_prompt.strip()
+    instruction = "请识别并翻译这张图片中的文字。"
+    if (protocol or "openai") == "anthropic":
+        user_content = [
+            {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": png_base64}},
+            {"type": "text", "text": instruction},
+        ]
+    else:
+        user_content = [
+            {"type": "text", "text": instruction},
+            {"type": "image_url", "image_url": {"url": "data:image/png;base64," + png_base64}},
+        ]
+    return [
+        {"role": "system", "content": sys_prompt},
+        {"role": "user", "content": user_content},
+    ]
+
+
 def friendly_error(exc: Exception) -> str:
     if isinstance(exc, EmptyResponseError):
         return str(exc)
