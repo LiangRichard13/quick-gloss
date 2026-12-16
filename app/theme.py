@@ -18,11 +18,13 @@ PALETTES = {
         "border": "#DDE1E7",
         "input_bg": "#FFFFFF",
         "input_border": "#CFD5DD",
+        "input_hover": "#AEB9C8",
         "btn_bg": "#FFFFFF",
         "btn_hover": "#F0F2F5",
         "hover": "rgba(0, 0, 0, 0.06)",
         "accent": "#2563EB",
         "accent_hover": "#1D4ED8",
+        "accent_top": "#4F8DF9",
         "danger": "#DC2626",
         "success": "#16A34A",
         "code_bg": "#F3F4F6",
@@ -40,11 +42,13 @@ PALETTES = {
         "border": "#343A46",
         "input_bg": "#20242C",
         "input_border": "#3A4150",
+        "input_hover": "#566175",
         "btn_bg": "#272C36",
         "btn_hover": "#323846",
         "hover": "rgba(255, 255, 255, 0.08)",
         "accent": "#3B82F6",
         "accent_hover": "#2563EB",
+        "accent_top": "#5B9BFA",
         "danger": "#F87171",
         "success": "#4ADE80",
         "code_bg": "#15181E",
@@ -83,7 +87,16 @@ QFrame#settingsCard {{
 QFrame#sectionBox {{
     background: {p['section_bg']};
     border: 1px solid {p['card_border']};
-    border-radius: 10px;
+    border-radius: 12px;
+}}
+QFrame#headerLine {{
+    background: {p['card_border']};
+    border: none;
+}}
+QFrame#sectionBar {{
+    background: {p['accent']};
+    border: none;
+    border-radius: 1.5px;
 }}
 QLabel {{
     color: {p['text']};
@@ -91,7 +104,7 @@ QLabel {{
     font-size: 13px;
 }}
 QLabel#winTitle {{
-    font-size: 15px;
+    font-size: 16px;
     font-weight: 700;
 }}
 QLabel[role="section"] {{
@@ -111,22 +124,25 @@ QLineEdit, QPlainTextEdit, QComboBox, QSpinBox, QKeySequenceEdit {{
     background: {p['input_bg']};
     color: {p['text']};
     border: 1px solid {p['input_border']};
-    border-radius: 7px;
-    padding: 5px 10px;
+    border-radius: 8px;
+    padding: 6px 10px;
     font-size: 13px;
     font-family: "Microsoft YaHei UI", "Segoe UI", sans-serif;
     selection-background-color: {p['accent']};
     selection-color: #ffffff;
 }}
+QLineEdit:hover, QPlainTextEdit:hover, QComboBox:hover, QSpinBox:hover, QKeySequenceEdit:hover {{
+    border: 1px solid {p['input_hover']};
+}}
 QLineEdit:focus, QPlainTextEdit:focus, QComboBox:focus, QSpinBox:focus, QKeySequenceEdit:focus {{
     border: 1px solid {p['accent']};
 }}
 QComboBox {{
-    padding-right: 26px;
+    padding-right: 28px;
 }}
 QComboBox::drop-down {{
     border: none;
-    width: 26px;
+    width: 28px;
 }}
 QComboBox::down-arrow {{
     image: none;
@@ -154,19 +170,20 @@ QSpinBox::up-button, QSpinBox::down-button {{
     border: none;
 }}
 QKeySequenceEdit {{
-    padding: 4px 8px;
+    padding: 5px 8px;
 }}
 QPushButton {{
     background: {p['btn_bg']};
     color: {p['text']};
     border: 1px solid {p['input_border']};
-    border-radius: 7px;
-    padding: 7px 16px;
+    border-radius: 8px;
+    padding: 8px 16px;
     font-size: 13px;
     font-family: "Microsoft YaHei UI", "Segoe UI", sans-serif;
 }}
 QPushButton:hover {{
     background: {p['btn_hover']};
+    border-color: {p['input_hover']};
 }}
 QPushButton:pressed {{
     background: {p['border']};
@@ -175,12 +192,16 @@ QPushButton:disabled {{
     color: {p['subtext']};
 }}
 QPushButton[role="primary"] {{
-    background: {p['accent']};
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 {p['accent_top']}, stop:1 {p['accent']});
     color: #ffffff;
     border: none;
     font-weight: 600;
+    padding: 8px 20px;
 }}
 QPushButton[role="primary"]:hover {{
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 {p['accent']}, stop:1 {p['accent_hover']});
+}}
+QPushButton[role="primary"]:pressed {{
     background: {p['accent_hover']};
 }}
 QToolButton#winClose {{

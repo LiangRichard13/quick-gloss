@@ -91,6 +91,7 @@ Prebuilt portable builds are published on [GitHub Releases](https://github.com/L
 
 | Release | Asset | Notes |
 | --- | --- | --- |
+| v1.3.1 | `QuickGloss-v1.3.1-win64-portable.zip` | UI polish: English settings window width now adapts to content (no right-side clipping), button renders `Save & apply` correctly, compact layout fits without scrolling, accent section bars / header divider / gradient primary button / refined input & hover styles |
 | v1.3.0 | `QuickGloss-v1.3.0-win64-portable.zip` | Theme switch (header button + Follow system/Light/Dark) and instant bilingual UI (中文 / English) across settings, tray, result card and messages |
 | v1.2.0 | `QuickGloss-v1.2.0-win64-portable.zip` | Screenshot translation (VLM): tray menu + `Ctrl+Alt+S` full-screen region capture, optional dedicated VLM model, PNG ≤ 2000 px, reuses the result card; refreshed 2026 provider model presets |
 | v1.1.0 | `QuickGloss-v1.1.0-win64-portable.zip` | Anthropic-compatible protocol support (Messages API streaming + non-stream fallback), new presets (Zhipu GLM Anthropic endpoint, Anthropic Claude), provider error surfacing inside HTTP 200 bodies, improved 400/429 diagnostics |

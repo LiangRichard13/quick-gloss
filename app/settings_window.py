@@ -73,7 +73,14 @@ class SettingsWindow(QWidget):
         self._pair_w = 120 if self._wide else 60
         self._build_ui()
         self._apply_theme()
-        self.setFixedWidth(660 if self._wide else 600)
+        base_w = 660 if self._wide else 600
+        try:
+            self._body.layout().activate()
+            need_w = self._body.minimumSizeHint().width() + _OUTER[0] + _OUTER[2] + 2 + 24
+            target_w = max(base_w, need_w)
+        except Exception:
+            target_w = base_w
+        self.setFixedWidth(int(target_w))
         self._fit_height()
 
     # ---------- 构建 ----------
@@ -129,6 +136,10 @@ class SettingsWindow(QWidget):
         hl.addWidget(close_btn)
         root.addWidget(self._header)
         self._header.installEventFilter(self)
+        header_line = QFrame(card)
+        header_line.setObjectName("headerLine")
+        header_line.setFixedHeight(1)
+        root.addWidget(header_line)
 
         scroll = QScrollArea(card)
         scroll.setWidgetResizable(True)
@@ -137,7 +148,7 @@ class SettingsWindow(QWidget):
         scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         body = QWidget(scroll)
         bl = QVBoxLayout(body)
-        bl.setContentsMargins(18, 2, 16, 14)
+        bl.setContentsMargins(18, 8, 16, 10)
         bl.setSpacing(8 if self._wide else 10)
         scroll.setWidget(body)
         root.addWidget(scroll, 1)
@@ -356,7 +367,7 @@ class SettingsWindow(QWidget):
         self.cancel_btn.setCursor(Qt.PointingHandCursor)
         self.cancel_btn.setFocusPolicy(Qt.NoFocus)
         self.cancel_btn.clicked.connect(self.hide)
-        self.save_btn = QPushButton(tr("保存并应用", "Save & apply"))
+        self.save_btn = QPushButton(tr("保存并应用", "Save && apply"))
         self.save_btn.setProperty("role", "primary")
         self.save_btn.setCursor(Qt.PointingHandCursor)
         self.save_btn.setFocusPolicy(Qt.NoFocus)
@@ -383,11 +394,19 @@ class SettingsWindow(QWidget):
         box = QFrame()
         box.setObjectName("sectionBox")
         lay = QVBoxLayout(box)
-        lay.setContentsMargins(14, 10, 14, 12)
-        lay.setSpacing(8)
+        lay.setContentsMargins(14, 8, 14, 10)
+        lay.setSpacing(7)
         lbl = QLabel(title)
         lbl.setProperty("role", "section")
-        lay.addWidget(lbl)
+        head = QHBoxLayout()
+        head.setSpacing(7)
+        bar = QFrame()
+        bar.setObjectName("sectionBar")
+        bar.setFixedSize(3, 12)
+        head.addWidget(bar)
+        head.addWidget(lbl)
+        head.addStretch(1)
+        lay.addLayout(head)
         return box, lay
 
     def _field(self, text: str, width: int = None) -> QLabel:
@@ -487,7 +506,7 @@ class SettingsWindow(QWidget):
         desired = _OUTER[1] + _OUTER[3] + 2 + self._header.height() + body_h + foot_h
         screen = QApplication.primaryScreen()
         avail = screen.availableGeometry().height() if screen else 900
-        max_h = max(480, avail - 24)
+        max_h = max(480, avail - 20)
         self.setFixedHeight(int(min(desired, max_h)))
 
     # ---------- 数据 ----------
