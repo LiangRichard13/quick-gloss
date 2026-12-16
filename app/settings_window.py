@@ -172,7 +172,7 @@ class SettingsWindow(QWidget):
         self.extra_edit.setTabChangesFocus(True)
         row2 = QHBoxLayout()
         row2.setSpacing(8)
-        extra_lbl = self._field("附加要求")
+        extra_lbl = self._field("附加要求", 60)
         extra_lbl.setAlignment(Qt.AlignLeft | Qt.AlignTop)
         extra_lbl.setContentsMargins(0, 7, 0, 0)
         row2.addWidget(extra_lbl, 0, Qt.AlignTop)

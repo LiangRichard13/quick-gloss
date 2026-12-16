@@ -2,6 +2,11 @@
 """翻译核心：本地语言方向判断、系统提示词构造、OpenAI 兼容接口流式调用。"""
 
 from .constants import LANG_SCRIPT, SCRIPT_LABELS  # noqa: F401  (SCRIPT_LABELS 供外部导入)
+from .debug_log import dlog
+
+
+class EmptyResponseError(Exception):
+    """接口未返回任何可显示的正文内容（空响应 / 仅思考内容 / 被截断）。"""
 
 _SYSTEM_PROMPT = """你是一名专业的多语种翻译引擎。请把用户提供的文本翻译为：{target}。
 如果文本已经主要是{target}，请改译为：{fallback}。
@@ -95,8 +100,31 @@ def _is_temperature_error(exc: Exception) -> bool:
     return "temperature" in msg and any(k in msg for k in ("unsupported", "not support", "unknown", "invalid", "extra"))
 
 
+def _create_with_temp_retry(client, kwargs):
+    """chat.completions.create 包装：若接口不支持 temperature 则去掉后重试。"""
+    try:
+        return client.chat.completions.create(**kwargs)
+    except Exception as exc:
+        if _is_temperature_error(exc):
+            retry = dict(kwargs)
+            retry.pop("temperature", None)
+            return client.chat.completions.create(**retry)
+        raise
+
+
+def _is_stream_unsupported_error(exc: Exception) -> bool:
+    msg = str(exc).lower()
+    return "stream" in msg and any(
+        k in msg for k in ("not support", "unsupported", "not allowed", "invalid", "unknown")
+    )
+
+
 def stream_translate(cfg: dict, messages: list, cancel_event, on_chunk) -> str:
-    """流式调用 OpenAI 兼容 chat/completions 接口；每收到增量内容调用 on_chunk(piece)。"""
+    """流式调用 OpenAI 兼容 chat/completions 接口；每收到增量内容调用 on_chunk(piece)。
+
+    若流式响应没有任何正文（部分网关不支持或未透传 SSE、部分思考型模型只给出
+    reasoning_content），自动回退为非流式请求一次；仍无正文则抛出 EmptyResponseError。
+    """
     from openai import OpenAI
 
     client = OpenAI(
@@ -105,42 +133,102 @@ def stream_translate(cfg: dict, messages: list, cancel_event, on_chunk) -> str:
         timeout=90.0,
         max_retries=1,
     )
-    kwargs = dict(model=cfg.get("model"), messages=messages, stream=True, temperature=0.2)
-    try:
-        stream = client.chat.completions.create(**kwargs)
-    except Exception as exc:
-        if _is_temperature_error(exc):
-            kwargs.pop("temperature", None)
-            stream = client.chat.completions.create(**kwargs)
-        else:
-            raise
-
+    base_kwargs = dict(model=cfg.get("model"), messages=messages, temperature=0.2)
     full = []
+    reasoning_seen = False
+    finish_reason = None
     try:
-        for chunk in stream:
-            if cancel_event.is_set():
-                break
-            choices = getattr(chunk, "choices", None) or []
-            if not choices:
-                continue
-            delta = getattr(choices[0], "delta", None)
-            piece = getattr(delta, "content", None) if delta is not None else None
-            if piece:
-                full.append(piece)
-                on_chunk(piece)
-    finally:
+        stream = None
         try:
-            stream.close()
-        except Exception:
-            pass
+            stream = _create_with_temp_retry(client, dict(base_kwargs, stream=True))
+        except Exception as exc:
+            if _is_stream_unsupported_error(exc):
+                dlog("stream unsupported:", str(exc)[:200])
+                stream = None
+            else:
+                raise
+        if stream is not None:
+            try:
+                for chunk in stream:
+                    if cancel_event.is_set():
+                        break
+                    choices = getattr(chunk, "choices", None) or []
+                    if not choices:
+                        continue
+                    choice = choices[0]
+                    fr = getattr(choice, "finish_reason", None)
+                    if fr:
+                        finish_reason = fr
+                    delta = getattr(choice, "delta", None)
+                    if delta is None:
+                        continue
+                    piece = getattr(delta, "content", None)
+                    if piece:
+                        full.append(piece)
+                        on_chunk(piece)
+                    elif getattr(delta, "reasoning_content", None) or getattr(delta, "reasoning", None):
+                        reasoning_seen = True
+            finally:
+                try:
+                    stream.close()
+                except Exception:
+                    pass
+        text = "".join(full)
+        if text or cancel_event.is_set():
+            return text
+
+        # 流式响应为空：回退一次非流式请求
+        dlog(
+            "stream empty (reasoning_seen=",
+            reasoning_seen,
+            "finish_reason=",
+            finish_reason,
+            "); trying non-stream fallback",
+        )
+        try:
+            resp = _create_with_temp_retry(client, dict(base_kwargs, stream=False))
+            content = ""
+            resp_reasoning = False
+            choices = getattr(resp, "choices", None) or []
+            if choices:
+                msg = getattr(choices[0], "message", None)
+                if msg is not None:
+                    content = getattr(msg, "content", None) or ""
+                    resp_reasoning = bool(
+                        getattr(msg, "reasoning_content", None) or getattr(msg, "reasoning", None)
+                    )
+                if getattr(choices[0], "finish_reason", None):
+                    finish_reason = choices[0].finish_reason
+            if isinstance(content, str) and content.strip():
+                on_chunk(content)
+                return content
+            reasoning_seen = reasoning_seen or resp_reasoning
+        except Exception as exc:
+            dlog("non-stream fallback failed", type(exc).__name__, str(exc)[:300])
+
+        if cancel_event.is_set():
+            return ""
+        if reasoning_seen:
+            raise EmptyResponseError(
+                "模型只返回了思考过程，未给出译文（可能为思考型模型或输出被截断）。请重试或在设置中更换模型。"
+            )
+        if finish_reason == "length":
+            raise EmptyResponseError("模型输出被长度限制截断，未返回译文。请重试或更换模型。")
+        if finish_reason == "content_filter":
+            raise EmptyResponseError("模型输出被内容安全策略过滤，未返回译文。")
+        raise EmptyResponseError(
+            "模型返回了空内容。接口可能不支持流式响应或模型未产生译文，请重试或在设置中更换模型。"
+        )
+    finally:
         try:
             client.close()
         except Exception:
             pass
-    return "".join(full)
 
 
 def friendly_error(exc: Exception) -> str:
+    if isinstance(exc, EmptyResponseError):
+        return str(exc)
     name = type(exc).__name__
     msg = str(exc)
     low = msg.lower()

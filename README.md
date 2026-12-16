@@ -29,7 +29,8 @@ QuickGloss lives in the Windows system tray and watches for text selections in a
 ## Features
 
 ### Selection & triggering
-- **Three selection gestures**: drag-select (with a movement threshold), double-click a word, and triple-click a paragraph, followed by a short 300 ms debounce to avoid accidental triggers.
+- **Selection gestures**: drag-select, Shift+click range extension, double-click a word, and triple-click a paragraph, followed by a short 300 ms debounce to avoid accidental triggers.
+- **Text-only triggering**: the press point must be over the system I-beam (text) cursor, so dragging window title bars, scrollbars, sliders or canvas areas never pops up the button.
 - **Floating button** (default): a small blue “译” button appears next to the cursor after selection; click it to translate. It never steals focus from the source application and hides automatically after 9 seconds or when you click elsewhere.
 - **Auto-translate mode**: switch in Settings to translate immediately after a selection, without clicking.
 - **Global hotkey**: press `Ctrl+Alt+T` (configurable) to translate the current selection at any time.
@@ -44,7 +45,7 @@ QuickGloss lives in the Windows system tray and watches for text selections in a
 - **Style override & extra instructions**: optionally force academic, technical or casual style and add custom requirements such as “keep author names in English” or “use this glossary”.
 - **Output rules**: translation only (no commentary), Markdown structure preserved, LaTeX formulas kept intact, proper nouns / abbreviations / URLs / code identifiers untouched.
 - **Connection test**: verify Base URL, API key and model from the Settings window with one click.
-- **Resilience**: if a provider rejects the `temperature` parameter, the request is retried without it automatically.
+- **Resilience**: if a provider rejects the `temperature` parameter, the request is retried without it automatically. If a streaming response carries no visible text (some gateways or thinking models), QuickGloss falls back to a single non-streaming request; if the model still returns only reasoning content or an empty answer, a precise message is shown with a Retry button.
 
 ### Result card
 - Frameless rounded card with a soft shadow, positioned near the cursor and flipped or clamped to stay on-screen.
@@ -77,6 +78,7 @@ Prebuilt portable builds are published on [GitHub Releases](https://github.com/L
 
 | Release | Asset | Notes |
 | --- | --- | --- |
+| v1.0.1 | `QuickGloss-v1.0.1-win64-portable.zip` | Bug-fix release: I-beam text-cursor filtering (no more window-drag false triggers), Shift+click selection support, empty-stream non-stream fallback, settings alignment fix |
 | v1.0.0 | `QuickGloss-v1.0.0-win64-portable.zip` | Windows 10/11 x64; unzip and run `WordTranslator.exe`, no Python installation required |
 
 The portable folder is self-contained (~370 MB extracted). Settings and API keys are stored in `%APPDATA%\WordTranslator\config.json`.
@@ -211,6 +213,7 @@ requirements-build.txt   Build dependencies (PyInstaller)
 - Requires a model endpoint that supports OpenAI-compatible streaming `/chat/completions`.
 - Elevated (Administrator) windows cannot receive synthetic input from a non-elevated QuickGloss.
 - Some applications that block synthetic keystrokes cannot be captured.
+- Selection is recognized when the press point shows the system I-beam (text) cursor. A few applications that draw a custom text cursor may not show the floating button; use the global hotkey there.
 - The API key is stored in plain text in `%APPDATA%\WordTranslator\config.json`.
 - The standalone build is large (~370 MB) because it embeds Chromium via Qt WebEngine.
 

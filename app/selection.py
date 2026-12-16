@@ -4,12 +4,68 @@
 import ctypes
 import threading
 import time
+from ctypes import wintypes
 
 from PyQt5.QtCore import QObject, pyqtSignal
 from pynput import keyboard, mouse
 from pynput.mouse import Button
 
 from .debug_log import dlog
+
+
+class _CURSORINFO(ctypes.Structure):
+    _fields_ = [
+        ("cbSize", wintypes.DWORD),
+        ("flags", wintypes.DWORD),
+        ("hCursor", ctypes.c_void_p),
+        ("ptScreenPos", wintypes.POINT),
+    ]
+
+
+try:
+    _USER32 = ctypes.windll.user32
+    _USER32.LoadCursorW.restype = ctypes.c_void_p
+    _USER32.LoadCursorW.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+    _USER32.GetCursorInfo.restype = wintypes.BOOL
+    _USER32.GetCursorInfo.argtypes = [ctypes.POINTER(_CURSORINFO)]
+    _IBEAM_HANDLE = int(_USER32.LoadCursorW(None, ctypes.c_void_p(32513)))  # IDC_IBEAM
+except Exception:
+    _USER32 = None
+    _IBEAM_HANDLE = 0
+
+
+def is_text_cursor() -> bool:
+    """当前鼠标指针是否为系统 I-beam（文本光标）。
+
+    用于区分真正的划词操作与拖动窗口标题栏、滚动条、滑块等普通拖拽。
+    查询失败时返回 True（保持原有行为，避免误伤正常划词）。
+    """
+    if _USER32 is None or not _IBEAM_HANDLE:
+        return True
+    try:
+        ci = _CURSORINFO()
+        ci.cbSize = ctypes.sizeof(_CURSORINFO)
+        if not _USER32.GetCursorInfo(ctypes.byref(ci)):
+            return True
+        if not (ci.flags & 0x0001):  # CURSOR_SHOWING
+            return False
+        return bool(ci.hCursor) and int(ci.hCursor) == _IBEAM_HANDLE
+    except Exception:
+        return True
+
+
+def is_shift_down() -> bool:
+    """当前是否按住 Shift（用于支持 Shift+点击扩展选区）。"""
+    try:
+        u = ctypes.windll.user32
+        state = (
+            u.GetAsyncKeyState(0x10)  # VK_SHIFT
+            | u.GetAsyncKeyState(0xA0)  # VK_LSHIFT
+            | u.GetAsyncKeyState(0xA1)  # VK_RSHIFT
+        )
+        return bool(state & 0x8000)
+    except Exception:
+        return False
 
 
 class OwnWindows:
@@ -119,6 +175,8 @@ class SelectionMonitor(QObject):
         self._press_pos = None
         self._press_time = 0.0
         self._dragged = False
+        self._press_on_text = False
+        self._shift_press = False
         self._click_count = 0
         self._last_click_time = 0.0
         self._last_click_pos = (0.0, 0.0)
@@ -217,8 +275,11 @@ class SelectionMonitor(QObject):
         self._ignoring = False
         self._pressing = True
         self._dragged = False
+        self._press_on_text = is_text_cursor()
+        self._shift_press = is_shift_down()
         self._press_pos = (float(x), float(y))
         self._press_time = time.monotonic()
+        dlog('press on_text=', self._press_on_text, 'shift=', self._shift_press)
 
     def _handle_left_release(self, x, y):
         if self._ignoring:
@@ -229,19 +290,35 @@ class SelectionMonitor(QObject):
         if not self._pressing or self._press_pos is None:
             return
         self._pressing = False
-        dlog('release', int(x), int(y), 'dragged=', self._dragged, 'click_count=', self._click_count)
+        on_text = self._press_on_text
+        shift = self._shift_press
+        self._press_on_text = False
+        self._shift_press = False
+        dlog(
+            'release', int(x), int(y),
+            'dragged=', self._dragged, 'click_count=', self._click_count,
+            'on_text=', on_text, 'shift=', shift,
+        )
         dx = x - self._press_pos[0]
         dy = y - self._press_pos[1]
         dist2 = dx * dx + dy * dy
         self._press_pos = None
         now = time.monotonic()
-        if self._dragged or dist2 > self.DRAG_THRESHOLD ** 2:
+        if self._dragged or dist2 > self.DRAG_THRESHOLD ** 2 or shift:
             self._click_count = 0
             self._last_click_time = 0.0
+            if not on_text:
+                # 拖动窗口标题栏 / 滚动条 / 滑块等非文本拖拽：忽略
+                dlog('drag ignored (press not on text cursor)')
+                return
             dlog('schedule drag')
             self._schedule("drag", x, y, self._delay)
             return
-        # 普通点击：双击/三击计数
+        # 普通点击：仅在文本光标上的点击才计入双击/三击
+        if not on_text:
+            self._click_count = 0
+            self._last_click_time = 0.0
+            return
         if (
             (now - self._last_click_time) <= self._dbl_time
             and ((x - self._last_click_pos[0]) ** 2 + (y - self._last_click_pos[1]) ** 2)

@@ -121,6 +121,7 @@ lay = QVBoxLayout(host)
 edit = QLineEdit(SELECTED_TEXT)
 edit.setMinimumHeight(34)
 label = QLabel("non-focus area (double click here)")
+label.setCursor(Qt.IBeamCursor)  # 模拟文本光标区域（程序仅在 I-beam 上触发手势）
 label.setAlignment(Qt.AlignCenter)
 label.setMinimumHeight(110)
 lay.addWidget(edit)
