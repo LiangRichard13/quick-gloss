@@ -195,6 +195,17 @@ QToolButton#winClose:hover {{
     background: #E81123;
     color: #ffffff;
 }}
+QToolButton#headerBtn {{
+    background: transparent;
+    border: none;
+    border-radius: 7px;
+    color: {p['subtext']};
+    font-size: 12px;
+}}
+QToolButton#headerBtn:hover {{
+    background: {p['hover']};
+    color: {p['text']};
+}}
 QScrollArea {{
     background: transparent;
     border: none;

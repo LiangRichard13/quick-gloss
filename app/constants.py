@@ -51,6 +51,8 @@ FONT_PX = {"small": 13, "medium": 15, "large": 17}
 DEFAULT_CONFIG = {
     "provider": "DeepSeek",
     "api_protocol": "openai",
+    "theme": "system",
+    "ui_language": "zh",
     "base_url": "https://api.deepseek.com",
     "api_key": "",
     "model": "deepseek-flash",

@@ -11,6 +11,7 @@ from pynput import keyboard, mouse
 from pynput.mouse import Button
 
 from .debug_log import dlog
+from .i18n import tr
 
 
 class _CURSORINFO(ctypes.Structure):
@@ -399,7 +400,7 @@ class SelectionMonitor(QObject):
             elif not spec2:
                 invalid.append(self._shot_hotkey_seq)
         for bad in invalid:
-            self.sigHotkeyError.emit(f"快捷键格式无效：{bad}")
+            self.sigHotkeyError.emit(tr(f"快捷键格式无效：{bad}", f"Invalid hotkey: {bad}"))
         if not mapping:
             return
         try:
@@ -410,7 +411,7 @@ class SelectionMonitor(QObject):
         except Exception as exc:
             self._hotkey_listener = None
             dlog('hotkey register failed', exc)
-            self.sigHotkeyError.emit(f"快捷键注册失败：{exc}")
+            self.sigHotkeyError.emit(tr(f"快捷键注册失败：{exc}", f"Hotkey registration failed: {exc}"))
 
     def _stop_hotkey(self):
         if self._hotkey_listener is not None:

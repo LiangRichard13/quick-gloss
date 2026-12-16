@@ -4,7 +4,7 @@
 import threading
 
 from PyQt5.QtCore import QEvent, QRectF, Qt, pyqtSignal
-from PyQt5.QtGui import QKeySequence, QPainter
+from PyQt5.QtGui import QFont, QKeySequence, QPainter
 from PyQt5.QtWidgets import (
     QApplication,
     QFrame,
@@ -30,6 +30,18 @@ from .constants import (
     TARGET_LANGUAGES,
     TRIGGER_MODES,
 )
+from .i18n import (
+    LANGUAGE_OPTIONS,
+    THEME_OPTIONS,
+    font_size_label,
+    get_language,
+    is_en,
+    protocol_label,
+    provider_label,
+    style_mode_label,
+    trigger_mode_label,
+    tr,
+)
 from .selection import OwnWindows, qt_to_pynput_hotkey
 from .theme import current_palette, paint_card_shadow, settings_qss
 from .translator import test_connection
@@ -41,11 +53,12 @@ _OUTER = (16, 12, 16, 18)
 
 class SettingsWindow(QWidget):
     saved = pyqtSignal(dict)
+    appearance_changed = pyqtSignal(dict)
     _testResult = pyqtSignal(bool, str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("划词翻译 - 设置")
+        self.setWindowTitle(tr("划词翻译 - 设置", "QuickGloss - Settings"))
         self.setWindowFlags(Qt.Window | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint)
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self._cfg = {}
@@ -55,9 +68,12 @@ class SettingsWindow(QWidget):
         self._key = f"settings_{id(self)}"
         self._drag_offset = None
         self._testResult.connect(self._on_test_result)
+        self._wide = is_en()
+        self._row_w = 120 if self._wide else 72
+        self._pair_w = 120 if self._wide else 60
         self._build_ui()
         self._apply_theme()
-        self.setFixedWidth(600)
+        self.setFixedWidth(660 if self._wide else 600)
         self._fit_height()
 
     # ---------- 构建 ----------
@@ -79,21 +95,35 @@ class SettingsWindow(QWidget):
         hl = QHBoxLayout(self._header)
         hl.setContentsMargins(18, 10, 10, 4)
         hl.setSpacing(8)
-        title = QLabel("设置", self._header)
+        title = QLabel(tr("设置", "Settings"), self._header)
         title.setObjectName("winTitle")
         title.setAttribute(Qt.WA_TransparentForMouseEvents, True)
-        sub = QLabel("划词翻译 · 桌面划词翻译工具", self._header)
+        sub = QLabel(tr("划词翻译 · 桌面划词翻译工具", "QuickGloss · Selection & screenshot translator"), self._header)
         sub.setProperty("role", "hint")
         sub.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         hl.addWidget(title)
         hl.addWidget(sub)
         hl.addStretch(1)
+        self.lang_btn = QToolButton(self._header)
+        self.lang_btn.setObjectName("headerBtn")
+        self.lang_btn.setFixedSize(38, 28)
+        self.lang_btn.setCursor(Qt.PointingHandCursor)
+        self.lang_btn.setFocusPolicy(Qt.NoFocus)
+        self.lang_btn.clicked.connect(self._on_lang_btn_clicked)
+        hl.addWidget(self.lang_btn)
+        self.theme_btn = QToolButton(self._header)
+        self.theme_btn.setObjectName("headerBtn")
+        self.theme_btn.setFixedSize(28, 28)
+        self.theme_btn.setCursor(Qt.PointingHandCursor)
+        self.theme_btn.setFocusPolicy(Qt.NoFocus)
+        self.theme_btn.clicked.connect(self._on_theme_btn_clicked)
+        hl.addWidget(self.theme_btn)
         close_btn = QToolButton(self._header)
         close_btn.setObjectName("winClose")
         close_btn.setText(_ICON_CLOSE)
         close_btn.setFixedSize(30, 28)
         close_btn.setCursor(Qt.PointingHandCursor)
-        close_btn.setToolTip("关闭")
+        close_btn.setToolTip(tr("关闭", "Close"))
         close_btn.setFocusPolicy(Qt.NoFocus)
         close_btn.clicked.connect(self.hide)
         hl.addWidget(close_btn)
@@ -108,26 +138,29 @@ class SettingsWindow(QWidget):
         body = QWidget(scroll)
         bl = QVBoxLayout(body)
         bl.setContentsMargins(18, 2, 16, 14)
-        bl.setSpacing(10)
+        bl.setSpacing(8 if self._wide else 10)
         scroll.setWidget(body)
         root.addWidget(scroll, 1)
         self._scroll = scroll
         self._body = body
 
         # ---- 接口配置 ----
-        box, lay = self._section("接口配置")
+        box, lay = self._section(tr("接口配置", "API configuration"))
         self.preset_combo = ComboBox()
-        self.preset_combo.addItems(list(PROVIDER_PRESETS.keys()))
-        self.preset_combo.currentTextChanged.connect(self._on_preset_changed)
-        lay.addLayout(self._row("服务商", self.preset_combo))
+        for name in PROVIDER_PRESETS:
+            self.preset_combo.addItem(provider_label(name), name)
+        self.preset_combo.currentIndexChanged.connect(self._on_preset_changed)
+        lay.addLayout(self._row(tr("服务商", "Provider"), self.preset_combo))
 
         self.protocol_combo = ComboBox()
-        for code, label in API_PROTOCOLS:
-            self.protocol_combo.addItem(label, code)
-        lay.addLayout(self._row("接口协议", self.protocol_combo))
+        for code, _label in API_PROTOCOLS:
+            self.protocol_combo.addItem(protocol_label(code), code)
+        lay.addLayout(self._row(tr("接口协议", "Protocol"), self.protocol_combo))
 
         self.base_edit = QLineEdit()
-        self.base_edit.setPlaceholderText("OpenAI 兼容或 Anthropic 兼容接口地址")
+        self.base_edit.setPlaceholderText(
+            tr("OpenAI 兼容或 Anthropic 兼容接口地址", "OpenAI-compatible or Anthropic-compatible endpoint URL")
+        )
         lay.addLayout(self._row("Base URL", self.base_edit))
 
         self.key_edit = QLineEdit()
@@ -136,14 +169,14 @@ class SettingsWindow(QWidget):
         lay.addLayout(self._row("API Key", self.key_edit))
 
         self.model_edit = QLineEdit()
-        self.model_edit.setPlaceholderText("如 deepseek-chat")
-        self.test_btn = QPushButton("测试连接")
+        self.model_edit.setPlaceholderText(tr("如 deepseek-flash", "e.g. deepseek-flash"))
+        self.test_btn = QPushButton(tr("测试连接", "Test connection"))
         self.test_btn.setCursor(Qt.PointingHandCursor)
         self.test_btn.setFocusPolicy(Qt.NoFocus)
         self.test_btn.clicked.connect(self._on_test_clicked)
         mrow = QHBoxLayout()
         mrow.setSpacing(8)
-        mrow.addWidget(self._field("模型"))
+        mrow.addWidget(self._field(tr("模型", "Model")))
         mrow.addWidget(self.model_edit, 1)
         mrow.addWidget(self.test_btn, 0)
         lay.addLayout(mrow)
@@ -156,29 +189,34 @@ class SettingsWindow(QWidget):
         bl.addWidget(box)
 
         # ---- 翻译设置 ----
-        box, lay = self._section("翻译设置")
+        box, lay = self._section(tr("翻译设置", "Translation"))
         self.target_combo = ComboBox()
         self.target_combo.setEditable(True)
         self.target_combo.addItems(TARGET_LANGUAGES)
         self.style_combo = ComboBox()
-        for code, label in STYLE_MODES:
-            self.style_combo.addItem(label, code)
+        for code, _label in STYLE_MODES:
+            self.style_combo.addItem(style_mode_label(code), code)
         row = QHBoxLayout()
         row.setSpacing(8)
-        row.addWidget(self._field("目标语言", 60))
+        row.addWidget(self._field(tr("目标语言", "Target language"), self._pair_w))
         row.addWidget(self.target_combo, 1)
         row.addSpacing(6)
-        row.addWidget(self._field("语境模式", 60))
+        row.addWidget(self._field(tr("语境模式", "Context mode"), self._pair_w))
         row.addWidget(self.style_combo, 1)
         lay.addLayout(row)
 
         self.extra_edit = QPlainTextEdit()
-        self.extra_edit.setPlaceholderText("可选。例如：人名保留英文；术语统一按某某译法…")
+        self.extra_edit.setPlaceholderText(
+            tr(
+                "可选。例如：人名保留英文；术语统一按某某译法…",
+                "Optional. e.g. keep names in English; use this glossary…",
+            )
+        )
         self.extra_edit.setFixedHeight(50)
         self.extra_edit.setTabChangesFocus(True)
         row2 = QHBoxLayout()
         row2.setSpacing(8)
-        extra_lbl = self._field("附加要求", 60)
+        extra_lbl = self._field(tr("附加要求", "Extra instructions"), self._pair_w)
         extra_lbl.setAlignment(Qt.AlignLeft | Qt.AlignTop)
         extra_lbl.setContentsMargins(0, 7, 0, 0)
         row2.addWidget(extra_lbl, 0, Qt.AlignTop)
@@ -187,18 +225,21 @@ class SettingsWindow(QWidget):
         bl.addWidget(box)
 
         # ---- 划词与触发 ----
-        box, lay = self._section("划词与触发")
+        box, lay = self._section(tr("划词与触发", "Selection & triggering"))
         self.trigger_combo = ComboBox()
-        for code, label in TRIGGER_MODES:
-            self.trigger_combo.addItem(label, code)
+        for code, _label in TRIGGER_MODES:
+            self.trigger_combo.addItem(trigger_mode_label(code), code)
         self.hotkey_edit = QKeySequenceEdit()
-        self.hotkey_edit.setToolTip("选中文字后按下该快捷键即可直接翻译当前选区")
+        self.hotkey_edit.setToolTip(
+            tr("选中文字后按下该快捷键即可直接翻译当前选区", "Press this hotkey on selected text to translate it")
+        )
         row = QHBoxLayout()
         row.setSpacing(8)
-        row.addWidget(self._field("触发方式"))
+        row.addWidget(self._field(tr("触发方式", "Trigger mode")))
         row.addWidget(self.trigger_combo, 1)
         row.addSpacing(6)
-        row.addWidget(self._field("快捷键"))
+        row.addWidget(self._field_auto(tr("快捷键", "Hotkey")))
+        row.addSpacing(2)
         row.addWidget(self.hotkey_edit, 1)
         lay.addLayout(row)
 
@@ -207,47 +248,73 @@ class SettingsWindow(QWidget):
         self.max_chars_spin = self._spin(500, 50000, 5000, step=500)
         row2 = QHBoxLayout()
         row2.setSpacing(8)
-        row2.addWidget(self._field_auto("最小字符数"))
+        row2.addWidget(self._field_auto(tr("最小字符数", "Min characters")))
         row2.addWidget(self.min_chars_spin)
         row2.addSpacing(10)
-        row2.addWidget(self._field_auto("触发延迟"))
+        row2.addWidget(self._field_auto(tr("触发延迟", "Trigger delay")))
         row2.addWidget(self.delay_spin)
         row2.addSpacing(10)
-        row2.addWidget(self._field_auto("单次上限"))
+        row2.addWidget(self._field_auto(tr("单次上限", "Max characters")))
         row2.addWidget(self.max_chars_spin)
         row2.addStretch(1)
         lay.addLayout(row2)
         bl.addWidget(box)
 
         # ---- 截图翻译（VLM） ----
-        box, lay = self._section("截图翻译（VLM）")
+        box, lay = self._section(tr("截图翻译（VLM）", "Screenshot translation (VLM)"))
         self.shot_hotkey_edit = QKeySequenceEdit()
-        self.shot_hotkey_edit.setToolTip("按下后进入全屏框选截图并翻译；留空则仅通过托盘菜单触发")
+        self.shot_hotkey_edit.setToolTip(
+            tr("按下后进入全屏框选截图并翻译；留空则仅通过托盘菜单触发",
+               "Press to start region capture and translate; leave empty to use the tray menu only")
+        )
         shot_row = QHBoxLayout()
         shot_row.setSpacing(8)
-        shot_row.addWidget(self._field("截图快捷键"))
+        shot_row.addWidget(self._field(tr("截图快捷键", "Screenshot hotkey")))
         shot_row.addWidget(self.shot_hotkey_edit, 1)
         lay.addLayout(shot_row)
         self.vlm_model_edit = QLineEdit()
         self.vlm_model_edit.setPlaceholderText(
-            "留空复用当前模型；需支持图片输入，如 deepseek-flash / glm-5.3-flash / gpt-6.2-sol / claude-sonnet-5"
+            tr(
+                "留空复用当前模型；需支持图片输入，如 deepseek-flash / glm-5.3-flash / gpt-6.2-sol / claude-sonnet-5",
+                "Empty = reuse current model; must accept image input, e.g. deepseek-flash / glm-5.3-flash / gpt-6.2-sol / claude-sonnet-5",
+            )
         )
-        lay.addLayout(self._row("识别模型", self.vlm_model_edit))
+        lay.addLayout(self._row(tr("识别模型", "VLM model"), self.vlm_model_edit))
         bl.addWidget(box)
 
         # ---- 外观与启动 ----
-        box, lay = self._section("外观与启动")
+        box, lay = self._section(tr("外观与启动", "Appearance & startup"))
+        self.theme_combo = ComboBox()
+        for code, zh_label, en_label in THEME_OPTIONS:
+            self.theme_combo.addItem(tr(zh_label, en_label), code)
+        self.theme_combo.setFixedWidth(108)
+        self.lang_combo = ComboBox()
+        for code, zh_label, en_label in LANGUAGE_OPTIONS:
+            self.lang_combo.addItem(tr(zh_label, en_label), code)
+        self.lang_combo.setFixedWidth(112)
+        row0 = QHBoxLayout()
+        row0.setSpacing(8)
+        row0.addWidget(self._field_auto(tr("主题", "Theme")))
+        row0.addWidget(self.theme_combo)
+        row0.addSpacing(10)
+        row0.addWidget(self._field_auto(tr("界面语言", "Language")))
+        row0.addWidget(self.lang_combo)
+        row0.addStretch(1)
+        lay.addLayout(row0)
+        self.theme_combo.currentIndexChanged.connect(self._on_theme_control_changed)
+        self.lang_combo.currentIndexChanged.connect(self._on_lang_control_changed)
+
         self.font_combo = ComboBox()
-        for code, label in FONT_SIZE_CHOICES:
-            self.font_combo.addItem(label, code)
-        self.font_combo.setFixedWidth(78)
+        for code, _label in FONT_SIZE_CHOICES:
+            self.font_combo.addItem(font_size_label(code), code)
+        self.font_combo.setFixedWidth(100 if self._wide else 78)
         self.autostart_switch = SwitchButton()
         row = QHBoxLayout()
         row.setSpacing(8)
-        row.addWidget(self._field_auto("结果窗字号"))
+        row.addWidget(self._field_auto(tr("结果窗字号", "Result font size")))
         row.addWidget(self.font_combo)
         row.addStretch(1)
-        row.addWidget(self._field_auto("开机自启"))
+        row.addWidget(self._field_auto(tr("开机自启", "Launch at login")))
         row.addWidget(self.autostart_switch)
         lay.addLayout(row)
 
@@ -257,20 +324,23 @@ class SettingsWindow(QWidget):
         self.float_ox_spin.setFixedWidth(78)
         self.float_oy_spin = self._spin(-200, 200, 16, suffix=" px")
         self.float_oy_spin.setFixedWidth(78)
-        pos_tip = "相对鼠标位置（像素）：正数在右侧/下方，负数在左侧/上方"
-        self.float_ox_spin.setToolTip("水平偏移：" + pos_tip)
-        self.float_oy_spin.setToolTip("垂直偏移：" + pos_tip)
-        self.float_size_spin.setToolTip("悬浮“译”按钮的直径（像素）")
+        pos_tip = tr(
+            "相对鼠标位置（像素）：正数在右侧/下方，负数在左侧/上方",
+            "Position relative to cursor (px): positive = right/down, negative = left/up",
+        )
+        self.float_ox_spin.setToolTip(tr("水平偏移：", "Horizontal offset: ") + pos_tip)
+        self.float_oy_spin.setToolTip(tr("垂直偏移：", "Vertical offset: ") + pos_tip)
+        self.float_size_spin.setToolTip(tr("悬浮“译”按钮的直径（像素）", "Diameter of the floating “译” button (px)"))
         row2 = QHBoxLayout()
         row2.setSpacing(8)
-        row2.addWidget(self._field_auto("悬浮按钮"))
-        row2.addWidget(self._field_auto("大小"))
+        row2.addWidget(self._field_auto(tr("悬浮按钮", "Floating button")))
+        row2.addWidget(self._field_auto(tr("大小", "Size")))
         row2.addWidget(self.float_size_spin)
         row2.addSpacing(6)
-        row2.addWidget(self._field_auto("水平偏移"))
+        row2.addWidget(self._field_auto(tr("水平偏移", "Offset X")))
         row2.addWidget(self.float_ox_spin)
         row2.addSpacing(6)
-        row2.addWidget(self._field_auto("垂直偏移"))
+        row2.addWidget(self._field_auto(tr("垂直偏移", "Offset Y")))
         row2.addWidget(self.float_oy_spin)
         row2.addStretch(1)
         lay.addLayout(row2)
@@ -282,18 +352,21 @@ class SettingsWindow(QWidget):
         self._form_hint = QLabel("")
         self._form_hint.setProperty("role", "hint")
         foot.addWidget(self._form_hint, 1)
-        self.cancel_btn = QPushButton("取消")
+        self.cancel_btn = QPushButton(tr("取消", "Cancel"))
         self.cancel_btn.setCursor(Qt.PointingHandCursor)
         self.cancel_btn.setFocusPolicy(Qt.NoFocus)
         self.cancel_btn.clicked.connect(self.hide)
-        self.save_btn = QPushButton("保存并应用")
+        self.save_btn = QPushButton(tr("保存并应用", "Save & apply"))
         self.save_btn.setProperty("role", "primary")
         self.save_btn.setCursor(Qt.PointingHandCursor)
         self.save_btn.setFocusPolicy(Qt.NoFocus)
         self.save_btn.clicked.connect(self._on_save)
         foot.addWidget(self.cancel_btn)
         foot.addWidget(self.save_btn)
-        bl.addLayout(foot)
+        foot.setContentsMargins(18, 8, 16, 14)
+        self._foot_wrap = QWidget(card)
+        self._foot_wrap.setLayout(foot)
+        root.addWidget(self._foot_wrap)
 
         self._combos = [
             self.preset_combo,
@@ -302,6 +375,8 @@ class SettingsWindow(QWidget):
             self.style_combo,
             self.trigger_combo,
             self.font_combo,
+            self.theme_combo,
+            self.lang_combo,
         ]
 
     def _section(self, title: str):
@@ -315,11 +390,10 @@ class SettingsWindow(QWidget):
         lay.addWidget(lbl)
         return box, lay
 
-    @staticmethod
-    def _field(text: str, width: int = 72) -> QLabel:
+    def _field(self, text: str, width: int = None) -> QLabel:
         l = QLabel(text)
         l.setProperty("role", "field")
-        l.setFixedWidth(width)
+        l.setFixedWidth(self._row_w if width is None else width)
         return l
 
     @staticmethod
@@ -354,14 +428,66 @@ class SettingsWindow(QWidget):
         self.autostart_switch.set_colors(p["accent"], p["input_border"])
         for cb in self._combos:
             cb.set_chevron_color(p["subtext"])
+        self._refresh_header_buttons()
+
+    def _refresh_header_buttons(self):
+        try:
+            from .config import is_dark_mode
+
+            dark = is_dark_mode()
+            self.theme_btn.setFont(QFont("Segoe MDL2 Assets", 11))
+            self.theme_btn.setText("\uE708" if not dark else "\uE706")
+            self.theme_btn.setToolTip(
+                tr("切换到浅色主题", "Switch to light theme")
+                if dark
+                else tr("切换到深色主题", "Switch to dark theme")
+            )
+            self.lang_btn.setFont(QFont("Microsoft YaHei UI", 9, QFont.Bold))
+            cur_lang = self.lang_combo.currentData() if hasattr(self, "lang_combo") else get_language()
+            self.lang_btn.setText("EN" if cur_lang != "en" else "中")
+            self.lang_btn.setToolTip(tr("切换界面语言为 English", "Switch UI language to 中文"))
+        except Exception:
+            pass
+
+    def _on_theme_btn_clicked(self):
+        from .config import is_dark_mode
+
+        target = "light" if is_dark_mode() else "dark"
+        idx = self.theme_combo.findData(target)
+        if idx >= 0:
+            self.theme_combo.setCurrentIndex(idx)
+
+    def _on_theme_control_changed(self, idx):
+        if self._loading:
+            return
+        mode = self.theme_combo.itemData(idx) or "system"
+        self.appearance_changed.emit({"theme": mode})
+
+    def _on_lang_btn_clicked(self):
+        cur = self.lang_combo.currentData() or "zh"
+        target = "en" if cur == "zh" else "zh"
+        idx = self.lang_combo.findData(target)
+        if idx >= 0:
+            self.lang_combo.setCurrentIndex(idx)
+
+    def _on_lang_control_changed(self, idx):
+        if self._loading:
+            return
+        lang = self.lang_combo.itemData(idx) or "zh"
+        self.appearance_changed.emit({"ui_language": lang})
+
+    def apply_external_appearance(self):
+        self._palette = current_palette()
+        self._apply_theme()
 
     def _fit_height(self):
         self._body.layout().activate()
         body_h = self._body.sizeHint().height()
-        desired = _OUTER[1] + _OUTER[3] + 2 + self._header.height() + body_h
+        foot_h = self._foot_wrap.sizeHint().height() if hasattr(self, "_foot_wrap") else 0
+        desired = _OUTER[1] + _OUTER[3] + 2 + self._header.height() + body_h + foot_h
         screen = QApplication.primaryScreen()
         avail = screen.availableGeometry().height() if screen else 900
-        max_h = max(480, avail - 60)
+        max_h = max(480, avail - 24)
         self.setFixedHeight(int(min(desired, max_h)))
 
     # ---------- 数据 ----------
@@ -372,9 +498,14 @@ class SettingsWindow(QWidget):
             provider = cfg.get("provider", "DeepSeek")
             if provider not in PROVIDER_PRESETS:
                 provider = "自定义"
-            self.preset_combo.setCurrentText(provider)
+            prov_idx = self.preset_combo.findData(provider)
+            self.preset_combo.setCurrentIndex(max(0, prov_idx))
             pidx = self.protocol_combo.findData(cfg.get("api_protocol", "openai"))
             self.protocol_combo.setCurrentIndex(max(0, pidx))
+            tidx = self.theme_combo.findData(cfg.get("theme", "system"))
+            self.theme_combo.setCurrentIndex(max(0, tidx))
+            lidx = self.lang_combo.findData(cfg.get("ui_language", get_language()))
+            self.lang_combo.setCurrentIndex(max(0, lidx))
             self.base_edit.setText(cfg.get("base_url", ""))
             self.key_edit.setText(cfg.get("api_key", ""))
             self.model_edit.setText(cfg.get("model", ""))
@@ -406,8 +537,10 @@ class SettingsWindow(QWidget):
     def _collect(self) -> dict:
         cfg = dict(DEFAULT_CONFIG)
         cfg.update(self._cfg)
-        cfg["provider"] = self.preset_combo.currentText()
+        cfg["provider"] = self.preset_combo.currentData() or "自定义"
         cfg["api_protocol"] = self.protocol_combo.currentData() or "openai"
+        cfg["theme"] = self.theme_combo.currentData() or "system"
+        cfg["ui_language"] = self.lang_combo.currentData() or "zh"
         cfg["base_url"] = self.base_edit.text().strip()
         cfg["api_key"] = self.key_edit.text().strip()
         cfg["model"] = self.model_edit.text().strip()
@@ -438,9 +571,10 @@ class SettingsWindow(QWidget):
             self._form_hint.setText("")
 
     # ---------- 事件 ----------
-    def _on_preset_changed(self, name: str):
+    def _on_preset_changed(self, idx: int):
         if self._loading:
             return
+        name = self.preset_combo.itemData(idx)
         preset = PROVIDER_PRESETS.get(name)
         if preset and name != "自定义":
             self.base_edit.setText(preset["base_url"])
@@ -453,16 +587,18 @@ class SettingsWindow(QWidget):
     def _on_save(self):
         cfg = self._collect()
         if not cfg["base_url"]:
-            self._set_form_hint("请填写 Base URL")
+            self._set_form_hint(tr("请填写 Base URL", "Please enter the Base URL"))
             return
         if not cfg["model"]:
-            self._set_form_hint("请填写模型名称")
+            self._set_form_hint(tr("请填写模型名称", "Please enter the model name"))
             return
         spec = qt_to_pynput_hotkey(cfg["hotkey"])
         if (not cfg["hotkey"]) or spec is None or not any(
             m in spec for m in ("<ctrl>", "<alt>", "<shift>", "<cmd>")
         ):
-            self._set_form_hint("快捷键无效：需为 修饰键 + 主键，如 Ctrl+Alt+T")
+            self._set_form_hint(
+                tr("快捷键无效：需为 修饰键 + 主键，如 Ctrl+Alt+T", "Invalid hotkey: use a modifier + key, e.g. Ctrl+Alt+T")
+            )
             return
         shot_seq = cfg["screenshot_hotkey"]
         if shot_seq:
@@ -470,10 +606,17 @@ class SettingsWindow(QWidget):
             if shot_spec is None or not any(
                 m in shot_spec for m in ("<ctrl>", "<alt>", "<shift>", "<cmd>")
             ):
-                self._set_form_hint("截图快捷键无效：留空可禁用快捷键，或使用 修饰键 + 主键（如 Ctrl+Alt+S）")
+                self._set_form_hint(
+                    tr(
+                        "截图快捷键无效：留空可禁用快捷键，或使用 修饰键 + 主键（如 Ctrl+Alt+S）",
+                        "Invalid screenshot hotkey: leave empty to disable, or use a modifier + key (e.g. Ctrl+Alt+S)",
+                    )
+                )
                 return
             if shot_spec == spec:
-                self._set_form_hint("截图快捷键不能与划词快捷键相同")
+                self._set_form_hint(
+                    tr("截图快捷键不能与划词快捷键相同", "The screenshot hotkey must differ from the selection hotkey")
+                )
                 return
         self._set_form_hint("")
         self.saved.emit(cfg)
@@ -484,12 +627,12 @@ class SettingsWindow(QWidget):
             return
         cfg = self._collect()
         if not cfg["api_key"]:
-            self._set_test_status("请先填写 API Key", False)
+            self._set_test_status(tr("请先填写 API Key", "Please enter an API key first"), False)
             return
         self._testing = True
         self.test_btn.setEnabled(False)
-        self.test_btn.setText("测试中…")
-        self._set_test_status("正在连接…", None)
+        self.test_btn.setText(tr("测试中…", "Testing…"))
+        self._set_test_status(tr("正在连接…", "Connecting…"), None)
         threading.Thread(target=self._test_worker, args=(cfg,), daemon=True).start()
 
     def _test_worker(self, cfg: dict):
@@ -499,7 +642,7 @@ class SettingsWindow(QWidget):
     def _on_test_result(self, ok: bool, msg: str):
         self._testing = False
         self.test_btn.setEnabled(True)
-        self.test_btn.setText("测试连接")
+        self.test_btn.setText(tr("测试连接", "Test connection"))
         self._set_test_status(msg, ok)
 
     def _set_test_status(self, text: str, ok):

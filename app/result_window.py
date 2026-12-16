@@ -24,6 +24,7 @@ from PyQt5.QtWidgets import (
 )
 
 from .config import web_assets_dir
+from .i18n import tr
 from .selection import OwnWindows
 from .theme import current_palette, page_theme, paint_card_shadow, result_qss
 
@@ -78,7 +79,7 @@ class ResultWindow(QWidget):
         self._ready = False
         self._closed = False
         self._loading = False
-        self._loading_text = "正在翻译"
+        self._loading_text = tr("正在翻译", "Translating")
         self._overlay_has_btn = False
         self._anchor = QPoint(0, 0)
         self._drag_offset = None
@@ -113,15 +114,17 @@ class ResultWindow(QWidget):
         hl = QHBoxLayout(self._header)
         hl.setContentsMargins(14, 6, 8, 4)
         hl.setSpacing(2)
-        self._lang_label = QLabel("翻译", self._header)
+        self._lang_label = QLabel(tr("翻译", "Translate"), self._header)
         self._lang_label.setObjectName("langLabel")
         self._lang_label.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         hl.addWidget(self._lang_label)
         hl.addStretch(1)
 
-        self._copy_btn = self._make_btn(ICON_COPY, "复制译文")
-        self._pin_btn = self._make_btn(ICON_PIN, "固定窗口（点击外部不关闭）")
-        self._close_btn = self._make_btn(ICON_CLOSE, "关闭")
+        self._copy_btn = self._make_btn(ICON_COPY, tr("复制译文", "Copy translation"))
+        self._pin_btn = self._make_btn(
+            ICON_PIN, tr("固定窗口（点击外部不关闭）", "Pin window (stays open when clicking outside)")
+        )
+        self._close_btn = self._make_btn(ICON_CLOSE, tr("关闭", "Close"))
         self._copy_btn.clicked.connect(self._on_copy)
         self._pin_btn.clicked.connect(self._toggle_pin)
         self._close_btn.clicked.connect(self.close)
@@ -225,8 +228,8 @@ class ResultWindow(QWidget):
             pass
         self._sync_rect()
 
-    def show_loading(self, text: str = "正在翻译"):
-        self._loading_text = text or "正在翻译"
+    def show_loading(self, text: str = ""):
+        self._loading_text = text or tr("正在翻译", "Translating")
         self._raw = ""
         self._pending_text = ""
         self._stream_active = False
@@ -256,7 +259,7 @@ class ResultWindow(QWidget):
         self._render_timer.stop()
         self._dots_timer.stop()
         if not (self._raw or "").strip():
-            self.show_error("模型返回了空内容，请重试。", retry_cb=retry_cb)
+            self.show_error(tr("模型返回了空内容，请重试。", "The model returned an empty response. Please retry."), retry_cb=retry_cb)
             return
         self._stack.setCurrentWidget(self._view)
         if self._ready:
@@ -268,7 +271,7 @@ class ResultWindow(QWidget):
         self._loading = False
         self._render_timer.stop()
         self._dots_timer.stop()
-        self._show_overlay("已取消翻译", None, None, kind="muted")
+        self._show_overlay(tr("已取消翻译", "Translation cancelled"), None, None, kind="muted")
         self._resize_overlay()
 
     def show_error(self, message: str, retry_cb=None, settings_cb=None):
@@ -277,9 +280,9 @@ class ResultWindow(QWidget):
         self._render_timer.stop()
         self._dots_timer.stop()
         if retry_cb is not None:
-            self._show_overlay(message, "重试", lambda: (self.show_loading(), retry_cb()), kind="error")
+            self._show_overlay(message, tr("重试", "Retry"), lambda: (self.show_loading(), retry_cb()), kind="error")
         elif settings_cb is not None:
-            self._show_overlay(message, "打开设置", lambda: (self.close(), settings_cb()), kind="error")
+            self._show_overlay(message, tr("打开设置", "Open settings"), lambda: (self.close(), settings_cb()), kind="error")
         else:
             self._show_overlay(message, None, None, kind="error")
         self._resize_overlay()
@@ -288,8 +291,11 @@ class ResultWindow(QWidget):
         self._stream_active = False
         self._loading = False
         self._dots_timer.stop()
-        msg = f"选中的文本较长（{n_chars} 字符），超过单次上限 {limit} 字符。\n继续翻译可能较慢并消耗更多 tokens。"
-        self._show_overlay(msg, "仍要翻译", lambda: (self.show_loading(), confirm_cb()), kind="normal")
+        msg = tr(
+            f"选中的文本较长（{n_chars} 字符），超过单次上限 {limit} 字符。\n继续翻译可能较慢并消耗更多 tokens。",
+            f"The selected text is long ({n_chars} characters), exceeding the {limit}-character limit.\nContinuing may be slower and consume more tokens.",
+        )
+        self._show_overlay(msg, tr("仍要翻译", "Translate anyway"), lambda: (self.show_loading(), confirm_cb()), kind="normal")
         self._resize_overlay()
 
     # ---------- 覆盖层 ----------
@@ -331,7 +337,7 @@ class ResultWindow(QWidget):
     def _on_loaded(self, ok: bool):
         self._ready = bool(ok)
         if not ok:
-            self.show_error("翻译结果页面加载失败。")
+            self.show_error(tr("翻译结果页面加载失败。", "Failed to load the translation result page."))
             return
         self._apply_page_theme()
         if self._pending_text:
@@ -410,6 +416,30 @@ class ResultWindow(QWidget):
         y = max(geo.top() + 4, min(y, geo.bottom() - h - 4))
         self.move(x, y)
 
+    # ---------- 外观/语言刷新 ----------
+    def apply_palette(self, palette: dict):
+        if self._closed:
+            return
+        self.palette_ = dict(palette)
+        self.setStyleSheet(result_qss(self.palette_))
+        try:
+            self._page.setBackgroundColor(QColor(self.palette_["card"]))
+        except Exception:
+            pass
+        if self._ready:
+            self._apply_page_theme()
+        self.update()
+
+    def refresh_language(self):
+        if self._closed:
+            return
+        self._copy_btn.setToolTip(tr("复制译文", "Copy translation"))
+        self._pin_btn.setToolTip(
+            tr("取消固定", "Unpin") if self.pinned
+            else tr("固定窗口（点击外部不关闭）", "Pin window (stays open when clicking outside)")
+        )
+        self._close_btn.setToolTip(tr("关闭", "Close"))
+
     # ---------- 交互 ----------
     def _on_copy(self):
         if not self._raw:
@@ -428,7 +458,10 @@ class ResultWindow(QWidget):
     def _toggle_pin(self):
         self.pinned = not self.pinned
         self._pin_btn.setText(ICON_UNPIN if self.pinned else ICON_PIN)
-        self._pin_btn.setToolTip("取消固定" if self.pinned else "固定窗口（点击外部不关闭）")
+        self._pin_btn.setToolTip(
+            tr("取消固定", "Unpin") if self.pinned
+            else tr("固定窗口（点击外部不关闭）", "Pin window (stays open when clicking outside)")
+        )
         self._pin_btn.setProperty("active", "true" if self.pinned else "false")
         self._pin_btn.style().unpolish(self._pin_btn)
         self._pin_btn.style().polish(self._pin_btn)

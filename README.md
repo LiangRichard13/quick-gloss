@@ -47,6 +47,10 @@ QuickGloss lives in the Windows system tray and watches for text selections in a
 - **Connection test**: verify Base URL, API key and model from the Settings window with one click.
 - **Resilience**: if a provider rejects the `temperature` parameter, the request is retried without it automatically. If a streaming response carries no visible text (some gateways or thinking models), QuickGloss falls back to a single non-streaming request; if the model still returns only reasoning content or an empty answer, a precise message is shown with a Retry button. Non-standard HTTP 200 error bodies (e.g. `{"code":500,"msg":"404 NOT_FOUND"}`) are surfaced with the real server message instead of a generic empty-content error.
 
+### Appearance & language
+- **Theme switch**: header button (sun / moon) in Settings toggles between light and dark instantly; a **Theme** dropdown offers Follow system / Light / Dark. The choice is saved immediately and applied live to Settings, open result cards, tray menu and native windows.
+- **UI language**: header button (`EN` / `中`) and a **Language** dropdown switch the whole interface between **中文** and **English** instantly — settings window (rebuilt on the fly, preserving unsaved edits), tray menu, result-card buttons/tooltips, loading/error messages, screenshot overlay hint and provider error messages. External API prompts are language-agnostic; translations follow your target language as before.
+
 ### Screenshot translation (VLM)
 - **Triggers**: tray menu **截图翻译** and global hotkey `Ctrl+Alt+S` (configurable; clear the shortcut to disable the hotkey). Pausing selection monitoring does not disable screenshot translation.
 - **Full-screen region selection**: freezes all monitors in a dimmed overlay; drag to select (a size badge is shown) and release to start immediately; `Esc` or right-click cancels. Works across a multi-monitor virtual desktop.
@@ -87,6 +91,7 @@ Prebuilt portable builds are published on [GitHub Releases](https://github.com/L
 
 | Release | Asset | Notes |
 | --- | --- | --- |
+| v1.3.0 | `QuickGloss-v1.3.0-win64-portable.zip` | Theme switch (header button + Follow system/Light/Dark) and instant bilingual UI (中文 / English) across settings, tray, result card and messages |
 | v1.2.0 | `QuickGloss-v1.2.0-win64-portable.zip` | Screenshot translation (VLM): tray menu + `Ctrl+Alt+S` full-screen region capture, optional dedicated VLM model, PNG ≤ 2000 px, reuses the result card; refreshed 2026 provider model presets |
 | v1.1.0 | `QuickGloss-v1.1.0-win64-portable.zip` | Anthropic-compatible protocol support (Messages API streaming + non-stream fallback), new presets (Zhipu GLM Anthropic endpoint, Anthropic Claude), provider error surfacing inside HTTP 200 bodies, improved 400/429 diagnostics |
 | v1.0.1 | `QuickGloss-v1.0.1-win64-portable.zip` | Bug-fix release: I-beam text-cursor filtering (no more window-drag false triggers), Shift+click selection support, empty-stream non-stream fallback, settings alignment fix |
@@ -132,6 +137,8 @@ The output is `dist\WordTranslator\WordTranslator.exe`. Distribute the **whole `
 | Trigger | Max characters | Selections above this limit ask for confirmation (default 5,000) |
 | Screenshot (VLM) | Screenshot hotkey | Global hotkey to start region-capture translation (default `Ctrl+Alt+S`; leave empty to disable) |
 | Screenshot (VLM) | VLM model | Model used to read and translate text in screenshots (`vlm_model`); empty = reuse the current model; must accept image input |
+| Appearance & startup | Theme | `Follow system` / `Light` / `Dark` (`theme`); header button toggles light/dark instantly, saved immediately |
+| Appearance & startup | Language | `中文` / `English` (`ui_language`); switches all panels immediately, saved immediately |
 | Appearance & startup | Result font size | Small / Medium / Large |
 | Appearance & startup | Floating button size / offsets | Diameter 24–72 px (`float_size`) and X/Y offset from the cursor (`float_offset_x`, `float_offset_y`); positive = right/down, negative = left/up |
 | Appearance & startup | Launch at login | Adds or removes the HKCU Run entry |
@@ -143,6 +150,8 @@ The output is `dist\WordTranslator\WordTranslator.exe`. Distribute the **whole `
 {
   "provider": "DeepSeek",
   "api_protocol": "openai",
+  "theme": "system",
+  "ui_language": "zh",
   "base_url": "https://api.deepseek.com",
   "api_key": "",
   "model": "deepseek-flash",
@@ -208,6 +217,7 @@ app/
   settings_window.py     Settings window
   controller.py          Main controller: tray, clipboard capture, translation flow, window lifecycle
   debug_log.py           Opt-in event trace controlled by WT_DEBUG_LOG
+  i18n.py                Lightweight UI localisation (中文 / English) and label helpers
   web/
     result.html/css/js   Result page: markdown + math renderer, theme bridge
     katex/               Offline KaTeX 0.16.11 (js, css, woff2 fonts)

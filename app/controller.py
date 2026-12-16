@@ -11,8 +11,9 @@ from PyQt5.QtNetwork import QLocalServer, QLocalSocket
 from PyQt5.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
 from .clipboard_util import get_clipboard_seq, restore_clipboard, send_ctrl_c, snapshot_clipboard
-from .config import is_autostart_enabled, load_config, save_config, set_autostart
+from .config import is_autostart_enabled, load_config, save_config, set_autostart, set_theme_override
 from .debug_log import dlog
+from .i18n import get_language, is_en, script_label, set_language, target_label, tr
 from .constants import APP_TITLE, SCRIPT_LABELS
 from .floating_button import FloatingButton
 from .result_window import ResultWindow
@@ -58,6 +59,8 @@ class TranslatorApp(QObject):
         super().__init__()
         self.app = app
         self.cfg = load_config()
+        set_theme_override(self.cfg.get("theme", "system"))
+        set_language(self.cfg.get("ui_language", "zh"))
         self.paused = False
         self.result_windows = []
         self._active = None
@@ -87,6 +90,7 @@ class TranslatorApp(QObject):
             offset_y=int(self.cfg.get("float_offset_y", 16)),
         )
         self.floating.clicked.connect(self._on_floating_clicked)
+        self.floating.setToolTip(tr("点击翻译选中文本", "Click to translate selected text"))
 
         self.monitor = SelectionMonitor(delay_ms=int(self.cfg.get("delay_ms", 300)))
         self.monitor.sigGesture.connect(self._on_gesture)
@@ -139,30 +143,41 @@ class TranslatorApp(QObject):
     def _init_tray(self):
         p = current_palette()
         self.tray = QSystemTrayIcon(self._icon, self)
-        self.tray.setToolTip(f"{APP_TITLE}（划词翻译）")
         menu = QMenu()
         menu.setWindowFlags(menu.windowFlags() | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint)
         menu.setAttribute(Qt.WA_TranslucentBackground, True)
         menu.setStyleSheet(menu_qss(p))
-        act_settings = menu.addAction("设置…")
-        act_settings.triggered.connect(self.open_settings)
-        act_screenshot = menu.addAction("截图翻译")
-        act_screenshot.triggered.connect(self._start_screenshot_capture)
+        self.act_settings = menu.addAction("设置…")
+        self.act_settings.triggered.connect(self.open_settings)
+        self.act_screenshot = menu.addAction("截图翻译")
+        self.act_screenshot.triggered.connect(self._start_screenshot_capture)
         self.act_pause = menu.addAction("暂停划词监控")
         self.act_pause.setCheckable(True)
         self.act_pause.toggled.connect(self._on_pause_toggled)
         menu.addSeparator()
-        act_quit = menu.addAction("退出")
-        act_quit.triggered.connect(self.quit)
+        self.act_quit = menu.addAction("退出")
+        self.act_quit.triggered.connect(self.quit)
         self.menu = menu
         self.tray.setContextMenu(menu)
         self.tray.activated.connect(self._on_tray_activated)
         self.menu.aboutToShow.connect(self._refresh_menu_theme)
+        self._refresh_tray_texts()
         self.tray.show()
 
     def _refresh_menu_theme(self):
         try:
+            self._refresh_tray_texts()
             self.menu.setStyleSheet(menu_qss(current_palette()))
+        except Exception:
+            pass
+
+    def _refresh_tray_texts(self):
+        try:
+            self.act_settings.setText(tr("设置…", "Settings…"))
+            self.act_screenshot.setText(tr("截图翻译", "Screenshot translation"))
+            self.act_pause.setText(tr("暂停划词监控", "Pause selection monitoring"))
+            self.act_quit.setText(tr("退出", "Quit"))
+            self.tray.setToolTip(tr("划词翻译 · 划词与截图翻译", "QuickGloss · selection & screenshot translator"))
         except Exception:
             pass
 
@@ -188,15 +203,75 @@ class TranslatorApp(QObject):
         if self._settings is None:
             self._settings = SettingsWindow()
             self._settings.saved.connect(self._on_settings_saved)
+            self._settings.appearance_changed.connect(self._on_appearance_changed)
         self._settings.load_from(self.cfg)
         self._settings.show()
         self._settings.raise_()
         self._settings.activateWindow()
 
+    def _on_appearance_changed(self, changes: dict):
+        if not isinstance(changes, dict):
+            return
+        old_lang = get_language()
+        for key in ("theme", "ui_language"):
+            if key in changes:
+                self.cfg[key] = changes[key]
+        save_config(self.cfg)
+        set_theme_override(self.cfg.get("theme", "system"))
+        set_language(self.cfg.get("ui_language", "zh"))
+        new_lang = get_language()
+        for w in list(self.result_windows):
+            try:
+                w.apply_palette(current_palette())
+                w.refresh_language()
+            except Exception:
+                pass
+        try:
+            self.floating.setToolTip(tr("点击翻译选中文本", "Click to translate selected text"))
+        except Exception:
+            pass
+        self._refresh_menu_theme()
+        if self._settings is not None:
+            if new_lang != old_lang:
+                QTimer.singleShot(0, self._rebuild_settings_for_language)
+            else:
+                self._settings.apply_external_appearance()
+
+    def _rebuild_settings_for_language(self):
+        old = self._settings
+        if old is None:
+            return
+        try:
+            state = old._collect()
+            pos = old.pos()
+            visible = old.isVisible()
+        except Exception:
+            state = dict(self.cfg)
+            pos = None
+            visible = True
+        new_win = SettingsWindow()
+        new_win.saved.connect(self._on_settings_saved)
+        new_win.appearance_changed.connect(self._on_appearance_changed)
+        new_win.load_from(state)
+        if pos is not None:
+            new_win.move(pos)
+        self._settings = new_win
+        if visible:
+            new_win.show()
+            new_win.raise_()
+            new_win.activateWindow()
+        try:
+            old.hide()
+            old.deleteLater()
+        except Exception:
+            pass
+
     def _on_settings_saved(self, cfg: dict):
         old = self.cfg
         self.cfg = dict(cfg)
         save_config(self.cfg)
+        set_theme_override(self.cfg.get("theme", "system"))
+        set_language(self.cfg.get("ui_language", "zh"))
         try:
             if bool(self.cfg.get("autostart", False)) != is_autostart_enabled():
                 set_autostart(bool(self.cfg.get("autostart", False)))
@@ -352,7 +427,7 @@ class TranslatorApp(QObject):
         max_chars = int(self.cfg.get("max_chars", 5000))
         if len(text) > max_chars:
             win = self._create_result_window()
-            win.set_header("文本过长")
+            win.set_header(tr("文本过长", "Text too long"))
             win.show_overlimit(len(text), max_chars, lambda: self._really_translate(text, ax, ay, reuse=win))
             win.show_near(ax, ay)
             return
@@ -362,8 +437,12 @@ class TranslatorApp(QObject):
         cfg = dict(self.cfg)
         win = reuse or self._create_result_window()
         if not (cfg.get("api_key") or "").strip() or not (cfg.get("model") or "").strip():
-            win.set_header("未配置接口")
-            win.show_error("尚未配置 API Key 或模型，请先打开设置完成接口配置。", settings_cb=self.open_settings)
+            win.set_header(tr("未配置接口", "Not configured"))
+            win.show_error(
+                tr("尚未配置 API Key 或模型，请先打开设置完成接口配置。",
+                   "API key or model is not configured. Open Settings to finish setup."),
+                settings_cb=self.open_settings,
+            )
             if reuse is None:
                 win.show_near(ax, ay)
             return
@@ -371,7 +450,7 @@ class TranslatorApp(QObject):
             effective_target, fallback, detected = decide_direction(text, cfg.get("target_lang", "简体中文"))
         except Exception:
             effective_target, fallback, detected = cfg.get("target_lang", "简体中文"), "English", "unknown"
-        header = f"{SCRIPT_LABELS.get(detected, '自动')} → {effective_target}"
+        header = f"{script_label(detected)} → {target_label(effective_target)}"
         dlog('start translate', header, 'len=', len(text))
         win.set_header(header)
         win.show_loading()
@@ -403,8 +482,12 @@ class TranslatorApp(QObject):
             cfg["model"] = vlm_model
         win = reuse or self._create_result_window()
         if not (cfg.get("api_key") or "").strip() or not (cfg.get("model") or "").strip():
-            win.set_header("未配置接口")
-            win.show_error("尚未配置 API Key 或模型，请先打开设置完成接口配置。", settings_cb=self.open_settings)
+            win.set_header(tr("未配置接口", "Not configured"))
+            win.show_error(
+                tr("尚未配置 API Key 或模型，请先打开设置完成接口配置。",
+                   "API key or model is not configured. Open Settings to finish setup."),
+                settings_cb=self.open_settings,
+            )
             if reuse is None:
                 win.show_near(ax, ay)
             return
@@ -412,7 +495,7 @@ class TranslatorApp(QObject):
             effective_target, fallback, _ = decide_direction("", cfg.get("target_lang", "简体中文"))
         except Exception:
             effective_target, fallback = cfg.get("target_lang", "简体中文"), "English"
-        header = f"截图 → {effective_target}"
+        header = f"{tr('截图', 'Screenshot')} → {target_label(effective_target)}"
         messages = build_screenshot_messages(
             png_b64,
             effective_target,
@@ -422,7 +505,7 @@ class TranslatorApp(QObject):
             protocol=(cfg.get("api_protocol") or "openai"),
         )
         win.set_header(header)
-        win.show_loading("正在识别并翻译")
+        win.show_loading(tr("正在识别并翻译", "Recognizing and translating"))
         if reuse is None:
             win.show_near(ax, ay)
         self._cancel_current()

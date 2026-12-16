@@ -6,6 +6,7 @@ import re
 from .constants import LANG_SCRIPT, SCRIPT_LABELS  # noqa: F401  (SCRIPT_LABELS 供外部导入)
 from .debug_log import dlog
 from .errors import EmptyResponseError, ProviderAPIError
+from .i18n import tr
 
 _SYSTEM_PROMPT = """你是一名专业的多语种翻译引擎。请把用户提供的文本翻译为：{target}。
 如果文本已经主要是{target}，请改译为：{fallback}。
@@ -154,9 +155,12 @@ def _extract_error_detail(text: str) -> str:
 def _endpoint_error_hint(msg: str) -> str:
     low = msg.lower()
     if "404" in low or "not found" in low or "not_found" in low:
-        return "（请确认 Base URL 是 OpenAI 兼容地址，智谱应为 https://open.bigmodel.cn/api/paas/v4 而不是 /api/anthropic，并检查模型名称）"
+        return tr(
+            "（请确认 Base URL 是 OpenAI 兼容地址，智谱应为 https://open.bigmodel.cn/api/paas/v4 而不是 /api/anthropic，并检查模型名称）",
+            " (Check that Base URL is an OpenAI-compatible endpoint — for Zhipu use https://open.bigmodel.cn/api/paas/v4, not /api/anthropic — and verify the model name.)",
+        )
     if "1211" in low or "模型不存在" in msg or "model_not_found" in low or ("model" in low and "does not exist" in low):
-        return "（请检查模型名称是否正确）"
+        return tr("（请检查模型名称是否正确）", " (Check whether the model name is correct.)")
     return ""
 
 
@@ -261,17 +265,31 @@ def _stream_translate_openai(cfg: dict, messages: list, cancel_event, on_chunk) 
         if cancel_event.is_set():
             return ""
         if provider_error:
-            raise EmptyResponseError("接口返回错误：" + provider_error + _endpoint_error_hint(provider_error))
+            raise EmptyResponseError(
+                tr("接口返回错误：", "Provider error: ") + provider_error + _endpoint_error_hint(provider_error)
+            )
         if reasoning_seen:
             raise EmptyResponseError(
-                "模型只返回了思考过程，未给出译文（可能为思考型模型或输出被截断）。请重试或在设置中更换模型。"
+                tr(
+                    "模型只返回了思考过程，未给出译文（可能为思考型模型或输出被截断）。请重试或在设置中更换模型。",
+                    "The model returned only reasoning and no translation (thinking model or truncated output). Retry or choose another model in Settings.",
+                )
             )
         if finish_reason == "length":
-            raise EmptyResponseError("模型输出被长度限制截断，未返回译文。请重试或更换模型。")
+            raise EmptyResponseError(
+                tr("模型输出被长度限制截断，未返回译文。请重试或更换模型。",
+                   "The model output was cut off by the length limit. Retry or choose another model.")
+            )
         if finish_reason == "content_filter":
-            raise EmptyResponseError("模型输出被内容安全策略过滤，未返回译文。")
+            raise EmptyResponseError(
+                tr("模型输出被内容安全策略过滤，未返回译文。",
+                   "The model output was blocked by content filtering.")
+            )
         raise EmptyResponseError(
-            "模型返回了空内容。请确认 Base URL 是 OpenAI 兼容地址、模型名称正确且支持对话补全；也可以重试或在设置中更换模型。"
+            tr(
+                "模型返回了空内容。请确认 Base URL 是 OpenAI 兼容地址、模型名称正确且支持对话补全；也可以重试或在设置中更换模型。",
+                "The model returned an empty response. Make sure the Base URL is OpenAI-compatible, the model name is correct and supports chat completions; retry or choose another model in Settings.",
+            )
         )
     finally:
         try:
@@ -330,62 +348,69 @@ def friendly_error(exc: Exception) -> str:
     if isinstance(exc, ProviderAPIError):
         code = exc.status_code
         detail = (exc.server_message or str(exc)).strip()
+        server_msg = (tr(" 服务端提示：", " Server message: ") + detail) if detail else ""
         if code == 401:
-            return "API Key 无效或未授权（401），请在设置中检查 API Key。"
+            return tr("API Key 无效或未授权（401），请在设置中检查 API Key。",
+                      "Invalid or unauthorized API key (401). Check the API key in Settings.")
         if code == 403:
-            return "访问被拒绝（403），请检查 API Key 权限或模型是否已开通。" + (
-                f" 服务端提示：{detail}" if detail else ""
-            )
+            return tr("访问被拒绝（403），请检查 API Key 权限或模型是否已开通。",
+                      "Access denied (403). Check the API key permissions or whether the model is enabled.") + server_msg
         if code == 404:
-            return "接口地址或模型不存在（404），请检查 Base URL 与模型名称。" + (
-                f" 服务端提示：{detail}" if detail else ""
-            )
+            return tr("接口地址或模型不存在（404），请检查 Base URL 与模型名称。",
+                      "Endpoint or model not found (404). Check the Base URL and model name.") + server_msg
         if code == 429:
-            return "请求过于频繁或账户额度不足（429），请稍后重试。" + (
-                f" 服务端提示：{detail}" if detail else ""
-            )
+            return tr("请求过于频繁或账户额度不足（429），请稍后重试。",
+                      "Rate limited or insufficient quota (429). Try again later.") + server_msg
         if code == 400:
-            return "请求被拒绝（400）：" + detail + _endpoint_error_hint(detail)
+            return tr("请求被拒绝（400）：", "Request rejected (400): ") + detail + _endpoint_error_hint(detail)
         if code == 529:
-            return "翻译服务繁忙（529），请稍后重试。"
+            return tr("翻译服务繁忙（529），请稍后重试。", "Service busy (529). Please try again later.")
         if code >= 500:
-            return f"翻译服务内部错误（{code}）：{detail[:200]}"
-        return "请求失败：" + (detail[:240] if detail else f"HTTP {code}")
+            return tr(f"翻译服务内部错误（{code}）：{detail[:200]}",
+                      f"Translation service internal error ({code}): {detail[:200]}")
+        return tr("请求失败：", "Request failed: ") + (detail[:240] if detail else f"HTTP {code}")
     name = type(exc).__name__
     msg = str(exc)
     low = msg.lower()
     if "AuthenticationError" in name or "Error code: 401" in msg:
-        return "API Key 无效或未授权（401），请在设置中检查 API Key。"
+        return tr("API Key 无效或未授权（401），请在设置中检查 API Key。",
+                  "Invalid or unauthorized API key (401). Check the API key in Settings.")
     if (name.endswith("NotFoundError") and name != "FileNotFoundError") or "Error code: 404" in msg:
-        return "接口地址或模型不存在（404），请检查 Base URL 与模型名称。"
+        return tr("接口地址或模型不存在（404），请检查 Base URL 与模型名称。",
+                  "Endpoint or model not found (404). Check the Base URL and model name.")
     if "PermissionDenied" in name or "Error code: 403" in msg:
-        return "访问被拒绝（403），请检查 API Key 权限或模型是否已开通。"
+        return tr("访问被拒绝（403），请检查 API Key 权限或模型是否已开通。",
+                  "Access denied (403). Check the API key permissions or whether the model is enabled.")
     if "RateLimit" in name or "Error code: 429" in msg:
         detail = _extract_error_detail(msg)
-        base = "请求过于频繁或账户额度不足（429），请稍后重试。"
-        return base + (f" 服务端提示：{detail}" if detail else "")
+        base = tr("请求过于频繁或账户额度不足（429），请稍后重试。",
+                  "Rate limited or insufficient quota (429). Try again later.")
+        return base + ((tr(" 服务端提示：", " Server message: ") + detail) if detail else "")
     if "BadRequestError" in name or "Error code: 400" in msg:
         detail = _extract_error_detail(msg) or msg[:200]
-        return "请求被拒绝（400）：" + detail + _endpoint_error_hint(detail)
+        return tr("请求被拒绝（400）：", "Request rejected (400): ") + detail + _endpoint_error_hint(detail)
     if "ProxyError" in name or "proxy" in low:
-        return "代理连接失败，请检查系统代理或 NO_PROXY 设置。"
+        return tr("代理连接失败，请检查系统代理或 NO_PROXY 设置。",
+                  "Proxy connection failed. Check the system proxy or NO_PROXY settings.")
     if "Timeout" in name or "timed out" in low:
-        return "请求超时，请检查网络或稍后重试。"
+        return tr("请求超时，请检查网络或稍后重试。", "Request timed out. Check your network or try again later.")
     if "Connection" in name or "connect" in low or "network" in low:
-        return "无法连接翻译服务，请检查网络与 Base URL。"
+        return tr("无法连接翻译服务，请检查网络与 Base URL。",
+                  "Cannot reach the translation service. Check your network and Base URL.")
     if re.search(r"Error code: 50[234]", msg):
-        return "翻译服务网关不可用（5xx），请检查 Base URL 或网络代理设置。"
+        return tr("翻译服务网关不可用（5xx），请检查 Base URL 或网络代理设置。",
+                  "Service gateway unavailable (5xx). Check the Base URL or proxy settings.")
     if "InternalServerError" in name or re.search(r"Error code: 500", msg):
-        return "翻译服务内部错误（500），请稍后重试。"
-    return "请求失败：" + msg[:240]
+        return tr("翻译服务内部错误（500），请稍后重试。", "Translation service internal error (500). Please try again later.")
+    return tr("请求失败：", "Request failed: ") + msg[:240]
 
 
 def test_connection(cfg: dict):
     """测试接口连通性，返回 (ok, message)；按协议分发。"""
     if not (cfg.get("api_key") or "").strip():
-        return False, "未填写 API Key"
+        return False, tr("未填写 API Key", "API key is empty")
     if not (cfg.get("model") or "").strip():
-        return False, "未填写模型名称"
+        return False, tr("未填写模型名称", "Model name is empty")
     if (cfg.get("api_protocol") or "openai") == "anthropic":
         from .anthropic_client import test_connection_anthropic
 
@@ -427,8 +452,11 @@ def _test_connection_openai(cfg: dict):
         if not (getattr(resp, "choices", None) or []):
             provider_error = _extract_response_error(resp)
             if provider_error:
-                return False, "接口返回错误：" + provider_error + _endpoint_error_hint(provider_error)
-            return False, "接口返回了无法识别的内容，请确认 Base URL 是 OpenAI 兼容地址且模型名称正确。"
-        return True, f"连接成功（模型 {cfg['model']} 已响应）"
+                return False, tr("接口返回错误：", "Provider error: ") + provider_error + _endpoint_error_hint(provider_error)
+            return False, tr(
+                "接口返回了无法识别的内容，请确认 Base URL 是 OpenAI 兼容地址且模型名称正确。",
+                "Unrecognized response. Make sure the Base URL is OpenAI-compatible and the model name is correct.",
+            )
+        return True, tr(f"连接成功（模型 {cfg['model']} 已响应）", f"Connection OK (model {cfg['model']} responded)")
     except Exception as exc:
         return False, friendly_error(exc)

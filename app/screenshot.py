@@ -8,6 +8,7 @@ from PyQt5.QtGui import QColor, QFont, QImage, QPainter, QPen, QPixmap
 from PyQt5.QtWidgets import QApplication, QWidget
 
 from .debug_log import dlog
+from .i18n import tr
 from .selection import OwnWindows
 from .theme import current_palette
 
@@ -201,7 +202,7 @@ class ScreenshotOverlay(QWidget):
             p.setPen(QColor("#FFFFFF"))
             p.drawText(badge, Qt.AlignCenter, label)
         else:
-            hint = "拖动框选要翻译的文字   ·   Esc / 右键取消"
+            hint = tr("拖动框选要翻译的文字   ·   Esc / 右键取消", "Drag to select text to translate   ·   Esc / right-click to cancel")
             f = QFont("Microsoft YaHei UI")
             f.setPixelSize(14)
             f.setBold(True)

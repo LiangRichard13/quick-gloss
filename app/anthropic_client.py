@@ -9,11 +9,15 @@ import json
 
 from .debug_log import dlog
 from .errors import EmptyResponseError, ProviderAPIError
+from .i18n import tr
 
-_ENDPOINT_HINT = (
-    "（请确认 Base URL 是 Anthropic 兼容地址，例如智谱为 https://open.bigmodel.cn/api/anthropic、"
-    "Anthropic 官方为 https://api.anthropic.com，并检查模型名称）"
-)
+def _endpoint_hint() -> str:
+    return tr(
+        "（请确认 Base URL 是 Anthropic 兼容地址，例如智谱为 https://open.bigmodel.cn/api/anthropic、"
+        "Anthropic 官方为 https://api.anthropic.com，并检查模型名称）",
+        " (Check that Base URL is an Anthropic-compatible endpoint — e.g. https://open.bigmodel.cn/api/anthropic "
+        "for Zhipu, or https://api.anthropic.com for Anthropic — and verify the model name.)",
+    )
 
 
 def messages_url(base_url: str) -> str:
@@ -167,7 +171,7 @@ def stream_translate_anthropic(cfg: dict, messages: list, cancel_event, on_chunk
                     stop_reason = data.get("stop_reason")
                 else:
                     raise EmptyResponseError(
-                        "接口返回错误：" + _error_message(body) + _ENDPOINT_HINT
+                        tr("接口返回错误：", "Provider error: ") + _error_message(body) + _endpoint_hint()
                     )
             else:
                 event_name = None
@@ -248,7 +252,9 @@ def stream_translate_anthropic(cfg: dict, messages: list, cancel_event, on_chunk
         except Exception:
             data2 = {}
         if not isinstance(data2, dict) or ("content" not in data2 and data2.get("type") != "message"):
-            raise EmptyResponseError("接口返回错误：" + _error_message(body2) + _ENDPOINT_HINT)
+            raise EmptyResponseError(
+                tr("接口返回错误：", "Provider error: ") + _error_message(body2) + _endpoint_hint()
+            )
         content2 = _extract_text(data2)
         if content2.strip():
             on_chunk(content2)
@@ -260,14 +266,26 @@ def stream_translate_anthropic(cfg: dict, messages: list, cancel_event, on_chunk
             return ""
         if reasoning_seen:
             raise EmptyResponseError(
-                "模型只返回了思考过程，未给出译文（可能为思考型模型或输出被截断）。请重试或在设置中更换模型。"
+                tr(
+                    "模型只返回了思考过程，未给出译文（可能为思考型模型或输出被截断）。请重试或在设置中更换模型。",
+                    "The model returned only reasoning and no translation (thinking model or truncated output). Retry or choose another model in Settings.",
+                )
             )
         if stop_reason in ("max_tokens", "length"):
-            raise EmptyResponseError("模型输出被长度限制截断，未返回译文。请重试或更换模型。")
+            raise EmptyResponseError(
+                tr("模型输出被长度限制截断，未返回译文。请重试或更换模型。",
+                   "The model output was cut off by the length limit. Retry or choose another model.")
+            )
         if stop_reason in ("refusal", "content_filter"):
-            raise EmptyResponseError("模型输出被内容安全策略过滤，未返回译文。")
+            raise EmptyResponseError(
+                tr("模型输出被内容安全策略过滤，未返回译文。",
+                   "The model output was blocked by content filtering.")
+            )
         raise EmptyResponseError(
-            "模型返回了空内容。请确认 Base URL 是 Anthropic 兼容地址、模型名称正确，并支持 Messages API；也可以重试或在设置中更换模型。"
+            tr(
+                "模型返回了空内容。请确认 Base URL 是 Anthropic 兼容地址、模型名称正确，并支持 Messages API；也可以重试或在设置中更换模型。",
+                "The model returned an empty response. Make sure the Base URL is Anthropic-compatible, the model name is correct and supports the Messages API; retry or choose another model in Settings.",
+            )
         )
 
 
@@ -296,8 +314,10 @@ def test_connection_anthropic(cfg: dict):
         except Exception:
             data = {}
         if not isinstance(data, dict) or ("content" not in data and data.get("type") != "message"):
-            raise EmptyResponseError("接口返回错误：" + _error_message(body) + _ENDPOINT_HINT)
-        return True, f"连接成功（模型 {cfg['model']} 已响应）"
+            raise EmptyResponseError(
+                tr("接口返回错误：", "Provider error: ") + _error_message(body) + _endpoint_hint()
+            )
+        return True, tr(f"连接成功（模型 {cfg['model']} 已响应）", f"Connection OK (model {cfg['model']} responded)")
     except Exception as exc:
         from .translator import friendly_error
 

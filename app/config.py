@@ -12,6 +12,19 @@ from .constants import DEFAULT_CONFIG, RUN_REG_NAME
 _RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 _THEME_KEY = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
 
+_theme_override = "system"
+
+
+def set_theme_override(value: str):
+    """设置外观主题覆盖：system / light / dark。"""
+    global _theme_override
+    v = str(value or "system").lower()
+    _theme_override = v if v in ("system", "light", "dark") else "system"
+
+
+def get_theme_override() -> str:
+    return _theme_override
+
 
 def config_dir() -> Path:
     base = os.environ.get("APPDATA") or str(Path.home())
@@ -53,6 +66,10 @@ def web_assets_dir() -> Path:
 
 
 def is_dark_mode() -> bool:
+    if _theme_override == "dark":
+        return True
+    if _theme_override == "light":
+        return False
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _THEME_KEY) as k:
             val, _ = winreg.QueryValueEx(k, "AppsUseLightTheme")
