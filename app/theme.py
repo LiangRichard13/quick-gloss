@@ -1,0 +1,324 @@
+# -*- coding: utf-8 -*-
+"""配色、QSS 样式与通用绘制工具（浅色/深色自动跟随系统）。"""
+
+from PyQt5.QtCore import QRectF, Qt
+from PyQt5.QtGui import QColor
+
+from .config import is_dark_mode
+from .constants import FONT_PX
+
+PALETTES = {
+    "light": {
+        "bg": "#F3F4F6",
+        "card": "#FFFFFF",
+        "card_border": "#E4E7EC",
+        "section_bg": "#F7F8FA",
+        "text": "#1F2328",
+        "subtext": "#6B7280",
+        "border": "#DDE1E7",
+        "input_bg": "#FFFFFF",
+        "input_border": "#CFD5DD",
+        "btn_bg": "#FFFFFF",
+        "btn_hover": "#F0F2F5",
+        "hover": "rgba(0, 0, 0, 0.06)",
+        "accent": "#2563EB",
+        "accent_hover": "#1D4ED8",
+        "danger": "#DC2626",
+        "success": "#16A34A",
+        "code_bg": "#F3F4F6",
+        "code_border": "#E5E7EB",
+        "scroll": "#C9CED6",
+        "shadow_alpha": 42,
+    },
+    "dark": {
+        "bg": "#121418",
+        "card": "#1E2128",
+        "card_border": "#2C313B",
+        "section_bg": "#181B22",
+        "text": "#E7E9ED",
+        "subtext": "#9AA2AF",
+        "border": "#343A46",
+        "input_bg": "#20242C",
+        "input_border": "#3A4150",
+        "btn_bg": "#272C36",
+        "btn_hover": "#323846",
+        "hover": "rgba(255, 255, 255, 0.08)",
+        "accent": "#3B82F6",
+        "accent_hover": "#2563EB",
+        "danger": "#F87171",
+        "success": "#4ADE80",
+        "code_bg": "#15181E",
+        "code_border": "#2A2F39",
+        "scroll": "#4B5260",
+        "shadow_alpha": 120,
+    },
+}
+
+
+def current_palette() -> dict:
+    return dict(PALETTES["dark" if is_dark_mode() else "light"])
+
+
+def page_theme(p: dict, font_key: str = "medium") -> dict:
+    """传给结果页 JS 的渲染配色。"""
+    return {
+        "bg": p["card"],
+        "text": p["text"],
+        "subtext": p["subtext"],
+        "border": p["border"],
+        "accent": p["accent"],
+        "code_bg": p["code_bg"],
+        "code_border": p["code_border"],
+        "font_size": FONT_PX.get(font_key, 15),
+    }
+
+
+def settings_qss(p: dict) -> str:
+    return f"""
+QFrame#settingsCard {{
+    background: {p['card']};
+    border: 1px solid {p['card_border']};
+    border-radius: 14px;
+}}
+QFrame#sectionBox {{
+    background: {p['section_bg']};
+    border: 1px solid {p['card_border']};
+    border-radius: 10px;
+}}
+QLabel {{
+    color: {p['text']};
+    font-family: "Microsoft YaHei UI", "Segoe UI", sans-serif;
+    font-size: 13px;
+}}
+QLabel#winTitle {{
+    font-size: 15px;
+    font-weight: 700;
+}}
+QLabel[role="section"] {{
+    color: {p['subtext']};
+    font-size: 12px;
+    font-weight: 600;
+}}
+QLabel[role="field"] {{
+    color: {p['text']};
+    font-size: 13px;
+}}
+QLabel[role="hint"] {{
+    color: {p['subtext']};
+    font-size: 12px;
+}}
+QLineEdit, QPlainTextEdit, QComboBox, QSpinBox, QKeySequenceEdit {{
+    background: {p['input_bg']};
+    color: {p['text']};
+    border: 1px solid {p['input_border']};
+    border-radius: 7px;
+    padding: 5px 10px;
+    font-size: 13px;
+    font-family: "Microsoft YaHei UI", "Segoe UI", sans-serif;
+    selection-background-color: {p['accent']};
+    selection-color: #ffffff;
+}}
+QLineEdit:focus, QPlainTextEdit:focus, QComboBox:focus, QSpinBox:focus, QKeySequenceEdit:focus {{
+    border: 1px solid {p['accent']};
+}}
+QComboBox {{
+    padding-right: 26px;
+}}
+QComboBox::drop-down {{
+    border: none;
+    width: 26px;
+}}
+QComboBox::down-arrow {{
+    image: none;
+    width: 0px;
+    height: 0px;
+}}
+QComboBox QLineEdit {{
+    border: none;
+    background: transparent;
+    padding: 0px;
+    border-radius: 0px;
+}}
+QComboBox QAbstractItemView {{
+    background: {p['card']};
+    color: {p['text']};
+    border: 1px solid {p['border']};
+    border-radius: 6px;
+    selection-background-color: {p['accent']};
+    selection-color: #ffffff;
+    outline: 0;
+    padding: 4px;
+}}
+QSpinBox::up-button, QSpinBox::down-button {{
+    width: 0;
+    border: none;
+}}
+QKeySequenceEdit {{
+    padding: 4px 8px;
+}}
+QPushButton {{
+    background: {p['btn_bg']};
+    color: {p['text']};
+    border: 1px solid {p['input_border']};
+    border-radius: 7px;
+    padding: 7px 16px;
+    font-size: 13px;
+    font-family: "Microsoft YaHei UI", "Segoe UI", sans-serif;
+}}
+QPushButton:hover {{
+    background: {p['btn_hover']};
+}}
+QPushButton:pressed {{
+    background: {p['border']};
+}}
+QPushButton:disabled {{
+    color: {p['subtext']};
+}}
+QPushButton[role="primary"] {{
+    background: {p['accent']};
+    color: #ffffff;
+    border: none;
+    font-weight: 600;
+}}
+QPushButton[role="primary"]:hover {{
+    background: {p['accent_hover']};
+}}
+QToolButton#winClose {{
+    background: transparent;
+    border: none;
+    border-radius: 7px;
+    color: {p['subtext']};
+    font-family: "Segoe MDL2 Assets";
+    font-size: 11px;
+}}
+QToolButton#winClose:hover {{
+    background: #E81123;
+    color: #ffffff;
+}}
+QScrollArea {{
+    background: transparent;
+    border: none;
+}}
+QScrollArea > QWidget > QWidget {{
+    background: transparent;
+}}
+QScrollBar:vertical {{
+    background: transparent;
+    width: 8px;
+    margin: 2px;
+}}
+QScrollBar::handle:vertical {{
+    background: {p['scroll']};
+    border-radius: 3px;
+    min-height: 24px;
+}}
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
+    height: 0px;
+}}
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{
+    background: transparent;
+}}
+QAbstractScrollArea::corner {{
+    background: transparent;
+}}
+"""
+
+
+def result_qss(p: dict) -> str:
+    return f"""
+QFrame#card {{
+    background: {p['card']};
+    border: 1px solid {p['card_border']};
+    border-radius: 12px;
+}}
+QLabel#langLabel {{
+    color: {p['subtext']};
+    font-size: 12px;
+    font-family: "Microsoft YaHei UI", "Segoe UI", sans-serif;
+}}
+QToolButton#iconBtn {{
+    background: transparent;
+    border: none;
+    border-radius: 6px;
+    color: {p['subtext']};
+    font-family: "Segoe MDL2 Assets";
+    font-size: 12px;
+}}
+QToolButton#iconBtn:hover {{
+    background: {p['hover']};
+    color: {p['text']};
+}}
+QToolButton#iconBtn[active="true"] {{
+    background: {p['accent']};
+    color: #ffffff;
+}}
+QToolButton#iconBtn[active="true"]:hover {{
+    background: {p['accent_hover']};
+    color: #ffffff;
+}}
+QLabel#overlayLabel {{
+    color: {p['text']};
+    font-size: 13px;
+    font-family: "Microsoft YaHei UI", "Segoe UI", sans-serif;
+}}
+QLabel#overlayLabel[kind="error"] {{
+    color: {p['danger']};
+}}
+QLabel#overlayLabel[kind="muted"] {{
+    color: {p['subtext']};
+}}
+QPushButton#primaryBtn {{
+    background: {p['accent']};
+    color: #ffffff;
+    border: none;
+    border-radius: 7px;
+    padding: 6px 16px;
+    font-size: 13px;
+    font-weight: 600;
+    font-family: "Microsoft YaHei UI", "Segoe UI", sans-serif;
+}}
+QPushButton#primaryBtn:hover {{
+    background: {p['accent_hover']};
+}}
+"""
+
+
+def menu_qss(p: dict) -> str:
+    return f"""
+QMenu {{
+    background: {p['card']};
+    color: {p['text']};
+    border: 1px solid {p['card_border']};
+    border-radius: 8px;
+    padding: 5px;
+    font-family: "Microsoft YaHei UI", "Segoe UI", sans-serif;
+    font-size: 13px;
+}}
+QMenu::item {{
+    padding: 7px 28px 7px 14px;
+    border-radius: 6px;
+    background: transparent;
+}}
+QMenu::item:selected {{
+    background: {p['hover']};
+}}
+QMenu::item:disabled {{
+    color: {p['subtext']};
+}}
+QMenu::separator {{
+    height: 1px;
+    background: {p['border']};
+    margin: 5px 8px;
+}}
+"""
+
+
+def paint_card_shadow(painter, card_rect, radius: float = 12.0, base_alpha: int = 42):
+    """在透明顶层窗口上为卡片绘制柔和投影（在卡片控件后方调用）。"""
+    painter.setRenderHint(painter.Antialiasing, True)
+    painter.setPen(Qt.NoPen)
+    for i in range(10, 0, -1):
+        r = QRectF(card_rect).adjusted(-i * 0.55, -i * 0.3 + 2.0, i * 0.55, i * 0.75 + 2.0)
+        alpha = max(2, int(base_alpha / (i * 2.4)))
+        painter.setBrush(QColor(0, 0, 0, alpha))
+        painter.drawRoundedRect(r, radius + i * 0.4, radius + i * 0.4)

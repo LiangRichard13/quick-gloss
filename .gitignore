@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Build output
+build/
+dist/
+*.spec
+
+# Local verification / debug artifacts
+_shots/
+_shots_dark/
+_tmp_assets/
+_build*.log
+_debug*.log
+_smoke_marker.txt
+_render_marker.txt
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

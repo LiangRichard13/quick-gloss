@@ -1,0 +1,448 @@
+# -*- coding: utf-8 -*-
+"""主控制器：串联托盘、全局监听、悬浮按钮、结果窗口与翻译流程。"""
+
+import sys
+import threading
+import time
+
+from PyQt5.QtCore import QObject, QPoint, QRectF, Qt, QTimer, pyqtSignal
+from PyQt5.QtGui import QColor, QCursor, QFont, QIcon, QLinearGradient, QPainter, QPixmap
+from PyQt5.QtNetwork import QLocalServer, QLocalSocket
+from PyQt5.QtWidgets import QApplication, QMenu, QSystemTrayIcon
+
+from .clipboard_util import get_clipboard_seq, restore_clipboard, send_ctrl_c, snapshot_clipboard
+from .config import is_autostart_enabled, load_config, save_config, set_autostart
+from .debug_log import dlog
+from .constants import APP_TITLE, SCRIPT_LABELS
+from .floating_button import FloatingButton
+from .result_window import ResultWindow
+from .selection import SelectionMonitor
+from .settings_window import SettingsWindow
+from .theme import current_palette, menu_qss
+from .translator import build_messages, decide_direction, friendly_error, stream_translate
+
+SERVER_NAME = "WordTranslator-SingleInstance"
+
+
+def make_app_icon() -> QIcon:
+    icon = QIcon()
+    for size in (16, 20, 24, 32, 48, 64, 128):
+        pm = QPixmap(size, size)
+        pm.fill(Qt.transparent)
+        p = QPainter(pm)
+        p.setRenderHint(QPainter.Antialiasing, True)
+        grad = QLinearGradient(0, 0, size, size)
+        grad.setColorAt(0, QColor("#4F8FF7"))
+        grad.setColorAt(1, QColor("#2563EB"))
+        m = max(1.0, size * 0.06)
+        p.setPen(Qt.NoPen)
+        p.setBrush(grad)
+        p.drawRoundedRect(QRectF(m, m, size - 2 * m, size - 2 * m), size * 0.24, size * 0.24)
+        p.setPen(QColor("#FFFFFF"))
+        f = QFont("Microsoft YaHei UI")
+        f.setBold(True)
+        f.setPixelSize(max(8, int(size * 0.56)))
+        p.setFont(f)
+        p.drawText(QRectF(0, 0, size, size), Qt.AlignCenter, "译")
+        p.end()
+        icon.addPixmap(pm)
+    return icon
+
+
+class TranslatorApp(QObject):
+    sigChunk = pyqtSignal(int, str)
+    sigDone = pyqtSignal(int, str)
+    sigFail = pyqtSignal(int, str)
+
+    def __init__(self, app: QApplication):
+        super().__init__()
+        self.app = app
+        self.cfg = load_config()
+        self.paused = False
+        self.result_windows = []
+        self._active = None
+        self._req_counter = 0
+        self._clip_state = None
+        self._settings = None
+
+        if not self._acquire_single_instance():
+            sys.exit(0)
+
+        self.sigChunk.connect(self._on_chunk)
+        self.sigDone.connect(self._on_done)
+        self.sigFail.connect(self._on_fail)
+
+        self._clip_timer = QTimer(self)
+        self._clip_timer.setInterval(15)
+        self._clip_timer.timeout.connect(self._poll_clipboard)
+
+        self._icon = make_app_icon()
+        app.setWindowIcon(self._icon)
+        self._init_tray()
+
+        self.floating = FloatingButton()
+        self.floating.clicked.connect(self._on_floating_clicked)
+
+        self.monitor = SelectionMonitor(delay_ms=int(self.cfg.get("delay_ms", 300)))
+        self.monitor.sigGesture.connect(self._on_gesture)
+        self.monitor.sigPress.connect(self._on_global_press)
+        self.monitor.sigHotkey.connect(self._on_hotkey)
+        self.monitor.sigHotkeyError.connect(self._on_hotkey_error)
+        self.monitor.start(self.cfg.get("hotkey", "Ctrl+Alt+T"))
+        dlog('app started; api_key_set=', bool((self.cfg.get('api_key') or '').strip()), 'base_url=', self.cfg.get('base_url'), 'model=', self.cfg.get('model'), 'trigger=', self.cfg.get('trigger_mode'))
+
+        # 首次运行尚未配置 API Key 时，自动打开设置窗口
+        if not (self.cfg.get("api_key") or "").strip():
+            QTimer.singleShot(350, self.open_settings)
+
+    # ---------- 单实例 ----------
+    def _acquire_single_instance(self) -> bool:
+        self._server = QLocalServer(self)
+        QLocalServer.removeServer(SERVER_NAME)
+        if self._server.listen(SERVER_NAME):
+            self._server.newConnection.connect(self._on_new_connection)
+            return True
+        sock = QLocalSocket()
+        sock.connectToServer(SERVER_NAME)
+        if sock.waitForConnected(400):
+            sock.write(b"show-settings")
+            sock.flush()
+            sock.waitForBytesWritten(400)
+        return False
+
+    def _on_new_connection(self):
+        sock = self._server.nextPendingConnection()
+        if sock is None:
+            return
+        try:
+            sock.waitForReadyRead(200)
+            data = bytes(sock.readAll())
+            if b"show" in data:
+                self.open_settings()
+        except Exception:
+            pass
+        try:
+            sock.disconnectFromServer()
+        except Exception:
+            pass
+
+    # ---------- 托盘 ----------
+    def _init_tray(self):
+        p = current_palette()
+        self.tray = QSystemTrayIcon(self._icon, self)
+        self.tray.setToolTip(f"{APP_TITLE}（划词翻译）")
+        menu = QMenu()
+        menu.setWindowFlags(menu.windowFlags() | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint)
+        menu.setAttribute(Qt.WA_TranslucentBackground, True)
+        menu.setStyleSheet(menu_qss(p))
+        act_settings = menu.addAction("设置…")
+        act_settings.triggered.connect(self.open_settings)
+        self.act_pause = menu.addAction("暂停划词监控")
+        self.act_pause.setCheckable(True)
+        self.act_pause.toggled.connect(self._on_pause_toggled)
+        menu.addSeparator()
+        act_quit = menu.addAction("退出")
+        act_quit.triggered.connect(self.quit)
+        self.menu = menu
+        self.tray.setContextMenu(menu)
+        self.tray.activated.connect(self._on_tray_activated)
+        self.menu.aboutToShow.connect(self._refresh_menu_theme)
+        self.tray.show()
+
+    def _refresh_menu_theme(self):
+        try:
+            self.menu.setStyleSheet(menu_qss(current_palette()))
+        except Exception:
+            pass
+
+    def _on_tray_activated(self, reason):
+        if reason in (QSystemTrayIcon.Trigger, QSystemTrayIcon.DoubleClick):
+            self.open_settings()
+
+    def _on_pause_toggled(self, checked: bool):
+        self.paused = bool(checked)
+        self.monitor.set_paused(self.paused)
+        if self.paused:
+            self.floating.hide()
+            self._close_unpinned_results()
+
+    def _on_hotkey_error(self, msg: str):
+        try:
+            self.tray.showMessage(APP_TITLE, msg, QSystemTrayIcon.Warning, 4000)
+        except Exception:
+            pass
+
+    # ---------- 设置窗口 ----------
+    def open_settings(self):
+        if self._settings is None:
+            self._settings = SettingsWindow()
+            self._settings.saved.connect(self._on_settings_saved)
+        self._settings.load_from(self.cfg)
+        self._settings.show()
+        self._settings.raise_()
+        self._settings.activateWindow()
+
+    def _on_settings_saved(self, cfg: dict):
+        old = self.cfg
+        self.cfg = dict(cfg)
+        save_config(self.cfg)
+        try:
+            if bool(self.cfg.get("autostart", False)) != is_autostart_enabled():
+                set_autostart(bool(self.cfg.get("autostart", False)))
+        except Exception:
+            pass
+        self.monitor.set_delay(int(self.cfg.get("delay_ms", 300)))
+        if self.cfg.get("hotkey") != old.get("hotkey"):
+            self.monitor.set_hotkey(self.cfg.get("hotkey", "Ctrl+Alt+T"))
+
+    # ---------- 全局鼠标/键盘信号 ----------
+    def _on_gesture(self, x: int, y: int, kind: str):
+        if self.paused:
+            return
+        if self.cfg.get("trigger_mode", "button") == "auto":
+            self.trigger_translation(x, y)
+        else:
+            self.floating.show_at(x, y, (x, y))
+
+    def _on_floating_clicked(self):
+        ax, ay = self.floating.anchor()
+        self.trigger_translation(ax, ay)
+
+    def _on_hotkey(self):
+        if self.paused:
+            return
+        pos = QCursor.pos()
+        self.trigger_translation(pos.x(), pos.y())
+
+    def _on_global_press(self, x: int, y: int, button: str, own: bool):
+        # 关闭点击位置之外的未固定结果窗口
+        for w in list(self.result_windows):
+            if not w.pinned and not w.frameGeometry().contains(QPoint(x, y)):
+                w.close()
+        # 点击悬浮按钮自身以外区域时隐藏按钮
+        if self.floating.isVisible() and not self.floating.frameGeometry().contains(QPoint(x, y)):
+            self.floating.hide()
+
+    # ---------- 剪贴板取词 ----------
+    def trigger_translation(self, ax: int, ay: int):
+        if self.paused:
+            return
+        if self._clip_state is not None:
+            # 上一次取词仍在等待剪贴板更新，忽略重复触发，避免快照被污染
+            dlog('trigger ignored: previous clipboard poll still pending')
+            return
+        self.floating.hide()
+        self._close_unpinned_results()
+        snapshot = snapshot_clipboard()
+        seq = get_clipboard_seq()
+        self._clip_state = {
+            "snapshot": snapshot,
+            "seq": seq,
+            "t0": time.monotonic(),
+            "anchor": (int(ax), int(ay)),
+        }
+        dlog('trigger_translation anchor=', (ax, ay), 'seq=', seq)
+        send_ctrl_c()
+        self._clip_timer.start()
+
+    def _poll_clipboard(self):
+        st = self._clip_state
+        if st is None:
+            self._clip_timer.stop()
+            return
+        seq_now = get_clipboard_seq()
+        if seq_now != st["seq"]:
+            dlog('clipboard seq changed', st['seq'], '->', seq_now)
+            self._clip_timer.stop()
+            self._clip_state = None
+            QTimer.singleShot(18, lambda: self._read_and_restore(st))
+            return
+        if time.monotonic() - st["t0"] > 0.55:
+            dlog('clipboard poll timeout; seq unchanged')
+            self._clip_timer.stop()
+            self._clip_state = None
+
+    def _read_and_restore(self, st):
+        text = ""
+        try:
+            cb = QApplication.clipboard()
+            md = cb.mimeData()
+            if md is not None and md.hasText():
+                text = md.text()
+        except Exception:
+            text = ""
+        try:
+            restore_clipboard(st["snapshot"])
+        except Exception:
+            pass
+        dlog('read clipboard text len=', len(text), repr(text[:80]))
+        if text:
+            ax, ay = st["anchor"]
+            self._handle_text(text, ax, ay)
+
+    # ---------- 翻译流程 ----------
+    def _handle_text(self, text: str, ax: int, ay: int):
+        text = text.replace("\r\n", "\n").strip()
+        if not text:
+            dlog('handle_text: empty')
+            return
+        if len(text) < int(self.cfg.get("min_chars", 2)):
+            dlog('handle_text: too short', len(text))
+            return
+        max_chars = int(self.cfg.get("max_chars", 5000))
+        if len(text) > max_chars:
+            win = self._create_result_window()
+            win.set_header("文本过长")
+            win.show_overlimit(len(text), max_chars, lambda: self._really_translate(text, ax, ay, reuse=win))
+            win.show_near(ax, ay)
+            return
+        self._really_translate(text, ax, ay)
+
+    def _really_translate(self, text: str, ax: int, ay: int, reuse=None):
+        cfg = dict(self.cfg)
+        win = reuse or self._create_result_window()
+        if not (cfg.get("api_key") or "").strip() or not (cfg.get("model") or "").strip():
+            win.set_header("未配置接口")
+            win.show_error("尚未配置 API Key 或模型，请先打开设置完成接口配置。", settings_cb=self.open_settings)
+            if reuse is None:
+                win.show_near(ax, ay)
+            return
+        try:
+            effective_target, fallback, detected = decide_direction(text, cfg.get("target_lang", "简体中文"))
+        except Exception:
+            effective_target, fallback, detected = cfg.get("target_lang", "简体中文"), "English", "unknown"
+        header = f"{SCRIPT_LABELS.get(detected, '自动')} → {effective_target}"
+        dlog('start translate', header, 'len=', len(text))
+        win.set_header(header)
+        win.show_loading()
+        if reuse is None:
+            win.show_near(ax, ay)
+        messages = build_messages(
+            text,
+            effective_target,
+            fallback,
+            cfg.get("style_mode", "auto"),
+            cfg.get("extra_prompt", ""),
+        )
+        self._cancel_current()
+        self._req_counter += 1
+        req_id = self._req_counter
+        cancel = threading.Event()
+        self._active = {"id": req_id, "cancel": cancel, "win": win, "text": text, "anchor": (ax, ay)}
+        threading.Thread(
+            target=self._worker_run, args=(req_id, cfg, messages, cancel), daemon=True
+        ).start()
+
+    def _worker_run(self, req_id: int, cfg: dict, messages: list, cancel: threading.Event):
+        acc = []
+
+        def on_chunk(piece: str):
+            acc.append(piece)
+            self.sigChunk.emit(req_id, "".join(acc))
+
+        try:
+            full = stream_translate(cfg, messages, cancel, on_chunk)
+            if not cancel.is_set():
+                self.sigDone.emit(req_id, full or "".join(acc))
+        except Exception as exc:
+            dlog('worker exception', type(exc).__name__, repr(str(exc))[:800])
+            if not cancel.is_set():
+                self.sigFail.emit(req_id, friendly_error(exc))
+
+    def _on_chunk(self, req_id: int, full: str):
+        act = self._active
+        if not act or act["id"] != req_id:
+            return
+        win = act["win"]
+        if win is not None and not win._closed:
+            win.push_chunk(full)
+
+    def _on_done(self, req_id: int, full: str):
+        dlog('_on_done', req_id, 'len=', len(full))
+        act = self._active
+        if not act or act["id"] != req_id:
+            return
+        self._active = None
+        win = act["win"]
+        if win is not None and not win._closed:
+            win.finish_streaming(full, retry_cb=lambda: self._retry(act))
+
+    def _on_fail(self, req_id: int, msg: str):
+        dlog('_on_fail', req_id, msg)
+        act = self._active
+        if not act or act["id"] != req_id:
+            return
+        self._active = None
+        win = act["win"]
+        if win is not None and not win._closed:
+            win.show_error(msg, retry_cb=lambda: self._retry(act))
+
+    def _retry(self, act: dict):
+        win = act.get("win")
+        if win is None or win._closed:
+            return
+        ax, ay = act["anchor"]
+        self._really_translate(act["text"], ax, ay, reuse=win)
+
+    def _cancel_current(self):
+        act = self._active
+        if act is None:
+            return
+        act["cancel"].set()
+        self._active = None
+        win = act.get("win")
+        if win is not None and not win._closed and win.isVisible():
+            try:
+                win.cancel_stream()
+            except Exception:
+                pass
+
+    # ---------- 结果窗口管理 ----------
+    def _create_result_window(self) -> ResultWindow:
+        win = ResultWindow(font_key=self.cfg.get("font_size", "medium"))
+        win.closed.connect(self._on_result_closed)
+        self.result_windows.append(win)
+        return win
+
+    def _on_result_closed(self, win):
+        if win in self.result_windows:
+            self.result_windows.remove(win)
+        act = self._active
+        if act and act.get("win") is win:
+            act["cancel"].set()
+            self._active = None
+        try:
+            win.deleteLater()
+        except Exception:
+            pass
+
+    def _close_unpinned_results(self):
+        for w in list(self.result_windows):
+            if not w.pinned:
+                w.close()
+
+    # ---------- 退出 ----------
+    def quit(self):
+        act = self._active
+        if act:
+            act["cancel"].set()
+            self._active = None
+        try:
+            self.monitor.shutdown()
+        except Exception:
+            pass
+        try:
+            self.floating.hide()
+        except Exception:
+            pass
+        for w in list(self.result_windows):
+            try:
+                w.pinned = False
+                w.close()
+            except Exception:
+                pass
+        try:
+            self.tray.hide()
+        except Exception:
+            pass
+        self.app.quit()

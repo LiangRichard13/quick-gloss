@@ -1,0 +1,123 @@
+# QuickGloss（划词翻译）
+
+> English version: [README.md](README.md)
+
+一款常驻 Windows 系统托盘的桌面划词翻译小工具：后台监听鼠标划词，调用任意 **OpenAI 兼容接口** 的大模型进行翻译，结果以无边框悬浮卡片呈现，完整支持 **Markdown 与 LaTeX 公式渲染**（基于离线 KaTeX，无需联网加载前端资源）。
+
+## 功能特性
+
+- **托盘常驻**：右下角系统托盘图标，左键/双击打开设置，右键菜单支持「设置 / 暂停划词监控 / 退出」。
+- **划词触发**：
+  - 默认「划词后显示悬浮按钮」：拖选、双击取词、三击取段后，在光标旁浮现蓝色圆形「译」按钮，点击即翻译；
+  - 也可在设置中切换为「划词后自动翻译」，或直接按全局快捷键 `Ctrl+Alt+T`（可改）翻译当前选区。
+- **智能取词**：模拟 `Ctrl+C` 读取选区，读取后自动恢复原剪贴板内容；对浏览器、PDF、Office、微信、IDE 等几乎所有支持复制的程序有效。
+- **大模型翻译**：
+  - 预设 DeepSeek / 智谱 GLM / OpenAI / 通义千问，也支持任意 OpenAI 兼容接口（Base URL + API Key + Model）；
+  - 自动识别源语言脚本并决定方向；当源语言与目标语言一致时自动反向翻译（中英互换）；
+  - 语境自动适配：系统提示词要求模型识别学术论文 / 技术文档 / 法律 / 日常等语域并选择对应译风；也可在设置中强制指定语域，并填写附加要求（如人名保留英文、术语指定译法）；
+  - 流式输出，结果窗打字机式逐步渲染。
+- **结果卡片**：
+  - 无边框圆角卡片 + 柔和阴影，默认弹出在鼠标附近并自动避让屏幕边缘；
+  - 右上角：一键复制译文（Markdown 源文本）、固定窗口（固定后点击外部不关闭）、关闭；
+  - 未固定时，点击窗口外或焦点离开即自动关闭；标题栏可拖拽移动；
+  - 自动跟随系统浅色/深色主题；字号三档可调；
+  - Markdown 完整渲染（标题、列表、表格、代码块、引用、链接），LaTeX 公式支持 `$...$`、`$$...$$`、`\(...\)`、`\[...\]`，本地 KaTeX 离线渲染；
+  - 超长文本（默认超过 5000 字符）先询问是否仍要翻译。
+- **其他**：单实例运行、开机自启（写入注册表 Run 键）、最小字符数 / 触发延迟 / 单次上限可调、接口「测试连接」。
+
+## 环境要求
+
+- Windows 10 / 11（64 位）
+- Python 3.10+（开发环境验证于 Anaconda Python 3.12）
+- 依赖见 `requirements.txt`：PyQt5 5.15、PyQtWebEngine 5.15、openai、pynput
+
+## 快速开始（源码运行）
+
+```bash
+pip install -r requirements.txt
+python main.py
+```
+
+首次启动若未配置 API Key，会自动弹出设置窗口。填写服务商、API Key、模型后点击「测试连接」验证，再点「保存并应用」。
+
+## 设置项说明
+
+| 分组 | 设置项 | 说明 |
+| --- | --- | --- |
+| 接口配置 | 服务商 | 选择预设自动填充 Base URL 与模型，可手动修改 |
+| 接口配置 | Base URL / API Key / 模型 | OpenAI 兼容接口三项；API Key 以明文保存在配置文件 |
+| 接口配置 | 测试连接 | 发送最小请求验证连通性与鉴权 |
+| 翻译设置 | 目标语言 | 默认简体中文，可下拉选择或手动输入其他语言 |
+| 翻译设置 | 语境模式 | 自动识别语域 / 强制学术论文 / 强制技术文档 / 强制日常口语 |
+| 翻译设置 | 附加要求 | 追加到系统提示词的额外要求 |
+| 划词与触发 | 触发方式 | 划词后显示悬浮按钮 / 划词后自动翻译 |
+| 划词与触发 | 快捷键 | 全局热键（默认 `Ctrl+Alt+T`），选中文字后按下直接翻译 |
+| 划词与触发 | 最小字符数 | 小于该长度的选区不触发（默认 2） |
+| 划词与触发 | 触发延迟 | 松开鼠标后等待无新操作再判定（默认 300 ms） |
+| 划词与触发 | 单次上限 | 超过该字符数时提示确认（默认 5000） |
+| 外观与启动 | 结果窗字号 | 小 / 中 / 大 |
+| 外观与启动 | 开机自启 | 写入 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` |
+
+配置文件位置：`%APPDATA%\WordTranslator\config.json`（与托盘配置同步，可直接编辑但需重启生效）。
+
+## 打包为免安装 exe
+
+```bat
+build.bat
+```
+
+产物：`dist\WordTranslator\WordTranslator.exe`。分发时请**整个 `dist\WordTranslator` 目录**一起拷贝（Qt WebEngine 运行库与离线渲染资源均在目录内）。构建脚本会：
+
+1. 将当前 Python 环境的 `Library\bin`（Anaconda 下 `Qt*_conda.dll` 等所在目录）加入 `PATH` 后再调用 PyInstaller；
+2. 排除 numpy / pandas / matplotlib / PIL 等无关重型依赖，避免依赖图膨胀；
+3. 构建结束后运行 `scripts/patch_build_dlls.py`，用 PE 导入表扫描 `dist` 中仍缺失的 DLL 并从本机 Python 环境补齐，兜底解决 conda 环境 PyQt5 运行时 DLL 漏打包问题。
+
+若窗口模式启动异常，可查看 `%APPDATA%\WordTranslator\error.log`。排查交互链路时可设置环境变量 `WT_DEBUG_LOG=<日志文件路径>` 再启动，程序会把鼠标手势、剪贴板取词、请求发起/完成等事件写入该文件（不设置时无任何额外开销）。
+
+## 目录结构
+
+```
+main.py                  程序入口（HighDPI、单实例、烟雾测试参数 --smoke-test）
+app/
+  constants.py           常量、预设、默认配置
+  config.py              配置读写、主题检测、开机自启
+  translator.py          语言方向判断、提示词、流式调用、错误分类
+  clipboard_util.py      剪贴板快照/恢复、模拟 Ctrl+C
+  selection.py           全局鼠标手势（拖选/双击/三击）与快捷键监听、自家窗口登记
+  theme.py               浅色/深色配色、QSS、阴影绘制
+  widgets.py             自绘开关与下拉框
+  floating_button.py     划词悬浮小圆钮（不抢焦点）
+  result_window.py       翻译结果卡片窗口（WebEngine 渲染）
+  settings_window.py     设置窗口
+  controller.py          主控制器（托盘、取词、翻译流程、窗口管理）
+  web/                   离线前端资源：result.html/css/js、KaTeX、marked、DOMPurify
+assets/app.ico           应用图标（scripts/make_icon.py 生成）
+scripts/                 开发验证脚本与构建辅助（非运行时依赖）
+  dev_shot.py            浅色/深色界面渲染截图
+  dev_mock_test.py       本地 Mock OpenAI 流式服务端到端测试
+  dev_edge_test.py       错误提示 / 超长文本 / 未配置提示等边界流程测试
+  dev_frozen_e2e.py      冻结版 exe 端到端链路测试（合成双击触发悬浮按钮）
+  dev_smoke_api.py       冻结版 API 自检（启动本地 Mock 校验连接与流式调用）
+  patch_build_dlls.py    打包后补齐 conda 环境缺失 DLL
+  make_icon.py           图标生成
+build.bat / requirements*.txt / WordTranslator.spec
+```
+
+## 已知限制
+
+- 以管理员身份运行的窗口（如管理员权限的终端/编辑器）无法接收普通权限进程的模拟按键，需以管理员身份运行本程序。
+- 个别屏蔽模拟按键的应用（部分游戏、远程桌面、自绘界面）无法取词。
+- 剪贴板恢复覆盖全部格式，但遇到极特殊的剪贴板格式或剪贴板管理器抢占时可能恢复不完整。
+- 模型需支持 OpenAI 兼容的 `/chat/completions` 流式接口；若接口不支持 `temperature` 参数会自动重试去掉该参数。
+- 本项目仅支持 Windows（依赖 Win32 扩展样式、注册表、剪贴板序列号等）。
+
+## 开发验证脚本
+
+```bash
+python scripts/make_icon.py          # 重新生成图标
+python scripts/dev_shot.py           # 截图验证界面（输出到 _shots/）
+SHOT_DARK=1 python scripts/dev_shot.py  # 深色主题截图
+python scripts/dev_mock_test.py      # Mock 流式服务端到端验证
+python main.py --smoke-test          # 启动冒烟测试（2.5 秒后自动退出）
+python main.py --render-test out.png  # 打开结果窗渲染示例 Markdown/LaTeX 并截图
+```

@@ -1,0 +1,231 @@
+<p align="center">
+  <img src="assets/app.png" width="96" height="96" alt="QuickGloss icon">
+</p>
+
+<h1 align="center">QuickGloss</h1>
+
+<p align="center">
+  <strong>A lightweight Windows tray utility that translates any selected text with OpenAI-compatible LLM APIs.</strong><br>
+  Streaming Markdown + LaTeX popup, context-aware academic/technical tone, and clipboard-safe word capture.
+</p>
+
+<p align="center">
+  <img alt="Platform: Windows 10/11" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-2563EB">
+  <img alt="Python 3.10+" src="https://img.shields.io/badge/python-3.10%2B-3B82F6">
+  <img alt="UI: PyQt5" src="https://img.shields.io/badge/UI-PyQt5-41CD52">
+  <a href="README.zh-CN.md"><img alt="中文说明" src="https://img.shields.io/badge/lang-简体中文-6B7280"></a>
+</p>
+
+QuickGloss lives in the Windows system tray and watches for text selections in any application — browsers, PDF readers, Office, WeChat, terminals, IDEs. Highlight a word, a sentence, or a paragraph, and QuickGloss sends it to any OpenAI-compatible chat model (DeepSeek, Zhipu GLM, OpenAI, Qwen, or your own endpoint) and renders a streamed translation in a sleek popup next to your cursor. Mathematical formulas are rendered with a bundled offline KaTeX, so papers and technical documents keep their equations intact.
+
+## Screenshots
+
+| Result popup — light | Result popup — dark |
+| --- | --- |
+| ![Result popup light](docs/screenshot-result-light.png) | ![Result popup dark](docs/screenshot-result-dark.png) |
+| **Settings — light** | **Settings — dark** |
+| ![Settings light](docs/screenshot-settings-light.png) | ![Settings dark](docs/screenshot-settings-dark.png) |
+
+## Features
+
+### Selection & triggering
+- **Three selection gestures**: drag-select (with a movement threshold), double-click a word, and triple-click a paragraph, followed by a short 300 ms debounce to avoid accidental triggers.
+- **Floating button** (default): a small blue “译” button appears next to the cursor after selection; click it to translate. It never steals focus from the source application and hides automatically after 9 seconds or when you click elsewhere.
+- **Auto-translate mode**: switch in Settings to translate immediately after a selection, without clicking.
+- **Global hotkey**: press `Ctrl+Alt+T` (configurable) to translate the current selection at any time.
+- **Clipboard-safe capture**: QuickGloss snapshots the clipboard, sends a single `Ctrl+C` to the foreground app, reads the selected Unicode text, and restores your original clipboard — your copy buffer is left untouched.
+- **Filtering**: minimum selection length (default 2 characters) and a configurable maximum (default 5,000 characters) with a confirmation prompt for oversized selections.
+
+### LLM translation
+- **Any OpenAI-compatible API**: configure Base URL, API key and model. Built-in presets for DeepSeek, Zhipu GLM, OpenAI and Qwen, plus a Custom option.
+- **Streaming output** with live incremental rendering in the result card.
+- **Language direction**: local Unicode-script detection (CJK, kana, Hangul, Cyrillic, Arabic, Latin) decides the direction. If the selection is already in the target language, QuickGloss automatically translates into the fallback language (Chinese → English, otherwise → Simplified Chinese).
+- **Context-aware tone**: the system prompt asks the model to classify the register (academic paper, technical documentation, legal text, news, casual conversation) and match it. For academic papers this means precise, formal prose with field-standard terminology, and no additions or omissions.
+- **Style override & extra instructions**: optionally force academic, technical or casual style and add custom requirements such as “keep author names in English” or “use this glossary”.
+- **Output rules**: translation only (no commentary), Markdown structure preserved, LaTeX formulas kept intact, proper nouns / abbreviations / URLs / code identifiers untouched.
+- **Connection test**: verify Base URL, API key and model from the Settings window with one click.
+- **Resilience**: if a provider rejects the `temperature` parameter, the request is retried without it automatically.
+
+### Result card
+- Frameless rounded card with a soft shadow, positioned near the cursor and flipped or clamped to stay on-screen.
+- Header shows the detected source → target language (e.g. `英文 → 简体中文`) and can be dragged to move the card.
+- **Copy**: one click copies the raw Markdown translation (the icon briefly turns into a check mark).
+- **Pin**: pinned cards stay open when you click outside or switch focus; click the pin again to unpin. Multiple pinned cards can coexist.
+- **Auto-close**: unpinned cards close when you click outside or the window loses focus.
+- **LaTeX & Markdown**: bundled offline KaTeX 0.16.11 + marked 12 + DOMPurify 3. No network access is needed to render results. Supports `$...$`, `$$...$$`, `\(...\)`, `\[...\]`, headings, lists, tables, code blocks, blockquotes and links. Currency-like text such as `$5 and $10` is not mistaken for math.
+- Context menu is disabled; external links open in your default browser from the sanitized page.
+- **Theme & typography**: follows the Windows light/dark theme automatically; three font sizes (small 13 px / medium 15 px / large 17 px).
+- **States**: loading animation, streaming, error with **Retry**, missing-configuration prompt with **Open Settings**, oversized-text confirmation, and empty-response handling.
+
+### Tray & desktop integration
+- System tray icon: left-click or double-click opens Settings; the right-click menu offers **Settings**, **Pause selection monitoring** and **Quit**.
+- Single-instance application: launching a second copy brings up the Settings window of the running instance.
+- Optional **launch at login** (writes `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`).
+- Tray notification if the global hotkey cannot be registered.
+
+## Requirements
+- Windows 10 or 11 (64-bit)
+- Python 3.10+ (developed and verified with Anaconda Python 3.12)
+- Runtime packages (`requirements.txt`):
+  - PyQt5 5.15.10, PyQtWebEngine 5.15.6
+  - openai ≥ 1.30.0
+  - pynput ≥ 1.7.6
+
+## Quick start (from source)
+```bash
+pip install -r requirements.txt
+python main.py
+```
+On first launch (no API key configured) the Settings window opens automatically. Pick a provider, enter your API key and model, click **Test connection**, then **Save & apply**.
+
+## Building a standalone portable EXE
+```bat
+build.bat
+```
+The output is `dist\WordTranslator\WordTranslator.exe`. Distribute the **whole `dist\WordTranslator` folder** — Qt WebEngine runtime libraries and offline rendering assets live inside it (the folder is ~370 MB because it embeds Chromium via Qt WebEngine).
+
+`build.bat` performs three steps:
+1. Installs build requirements (`requirements-build.txt`, i.e. PyInstaller).
+2. Prepends the active Python environment's `Library\bin` to `PATH` (so PyInstaller resolves Anaconda's `Qt*_conda.dll` files), then runs PyInstaller in one-folder windowed mode with the `app\web` assets, `Library\ssl\cacert.pem`, pynput backends and a list of excluded heavy packages (numpy, pandas, matplotlib, scipy, PIL, torch, PyQt6, PySide6, etc.).
+3. Runs `scripts\patch_build_dlls.py`, which scans PE import tables in `dist` and copies any still-missing DLLs from the local Python environment — a safety net for conda-based PyQt5 builds.
+
+> The executable, configuration folder and registry value are named `WordTranslator` for compatibility; the project itself is called QuickGloss.
+
+## Settings reference
+
+| Group | Option | Description |
+| --- | --- | --- |
+| API | Provider | Preset that fills Base URL and model (DeepSeek / Zhipu GLM / OpenAI / Qwen / Custom) |
+| API | Base URL / API key / Model | OpenAI-compatible endpoint credentials. The API key is stored in plain text in the local config file |
+| API | Test connection | Sends a minimal request to verify connectivity and authentication |
+| Translation | Target language | Default `简体中文`; pick from the list or type any language |
+| Translation | Context mode | Auto-detect register / Force academic paper / Force technical docs / Force casual speech |
+| Translation | Extra instructions | Appended to the system prompt (e.g. naming conventions, glossaries) |
+| Trigger | Trigger mode | Show floating button after selection / Auto-translate after selection |
+| Trigger | Hotkey | Global hotkey (default `Ctrl+Alt+T`); must include a modifier, captured with a key-sequence field |
+| Trigger | Min characters | Selections shorter than this are ignored (default 2) |
+| Trigger | Trigger delay | Quiet period after mouse release before a gesture fires (default 300 ms) |
+| Trigger | Max characters | Selections above this limit ask for confirmation (default 5,000) |
+| Appearance & startup | Result font size | Small / Medium / Large |
+| Appearance & startup | Launch at login | Adds or removes the HKCU Run entry |
+
+### Configuration file
+`%APPDATA%\WordTranslator\config.json` — persisted automatically when you click **Save & apply**. Defaults:
+
+```json
+{
+  "provider": "DeepSeek",
+  "base_url": "https://api.deepseek.com",
+  "api_key": "",
+  "model": "deepseek-chat",
+  "target_lang": "简体中文",
+  "style_mode": "auto",
+  "extra_prompt": "",
+  "trigger_mode": "button",
+  "hotkey": "Ctrl+Alt+T",
+  "min_chars": 2,
+  "delay_ms": 300,
+  "max_chars": 5000,
+  "font_size": "medium",
+  "autostart": false
+}
+```
+
+> **Security note**: the API key is stored in plain text. This is intended for personal use on your own machine; protect the file accordingly.
+
+### Provider presets
+
+| Provider | Base URL | Default model |
+| --- | --- | --- |
+| DeepSeek | `https://api.deepseek.com` | `deepseek-chat` |
+| Zhipu GLM | `https://open.bigmodel.cn/api/paas/v4` | `glm-4-flash` |
+| OpenAI | `https://api.openai.com/v1` | `gpt-4o-mini` |
+| Qwen (DashScope) | `https://dashscope.aliyuncs.com/compatible-mode/v1` | `qwen-plus` |
+| Custom | any OpenAI-compatible `/chat/completions` endpoint | user-defined |
+
+## How it works
+1. A global low-level mouse hook (pynput) tracks press/move/release to recognize drag selections, double-clicks and triple-clicks. The hotkey listener runs on a separate keyboard hook.
+2. Windows belonging to QuickGloss (floating button, result cards, Settings) are registered by screen rectangle, so clicks inside them are never treated as selections.
+3. On trigger, QuickGloss snapshots the clipboard, injects `Ctrl+C`, polls the Win32 clipboard sequence number until it changes (or a ~550 ms timeout), reads the text and restores the snapshot.
+4. The source script is detected locally and the target direction is chosen. A system prompt with register/style rules plus the selected text are sent as a streaming `/chat/completions` request.
+5. Chunks arrive on a worker thread and are marshalled to the UI thread through Qt signals. The result card re-renders Markdown every ~70 ms inside a `QWebEngineView` and grows its height up to 72% of the screen work area before scrolling.
+6. The card follows the system theme, opens near the cursor, and closes on outside click through both the global mouse hook and the window deactivation event.
+
+## Project structure
+```
+main.py                  Entry point: HighDPI, single-instance app, --smoke-test / --render-test hooks, error.log excepthook
+app/
+  constants.py           Constants, presets, default configuration
+  config.py              Config load/save, dark-mode detection, autostart registry helpers
+  translator.py          Script detection, language direction, prompts, streaming client, error mapping
+  clipboard_util.py      Clipboard snapshot/restore, synthetic Ctrl+C
+  selection.py           Global mouse gesture detection (drag / double / triple), hotkey listener, own-window registry
+  theme.py               Light/dark palettes, QSS styles, card shadow painting
+  widgets.py             Custom switch toggle and combo box with painted chevron
+  floating_button.py     Focus-less floating “译” button
+  result_window.py       Result card window (QWebEngineView rendering, copy/pin/close, auto-sizing)
+  settings_window.py     Settings window
+  controller.py          Main controller: tray, clipboard capture, translation flow, window lifecycle
+  debug_log.py           Opt-in event trace controlled by WT_DEBUG_LOG
+  web/
+    result.html/css/js   Result page: markdown + math renderer, theme bridge
+    katex/               Offline KaTeX 0.16.11 (js, css, woff2 fonts)
+    js/marked.js         marked 12.0.2 (UMD)
+    js/purify.min.js     DOMPurify 3.1.6
+assets/app.ico|app.png   App icon (generated by scripts/make_icon.py)
+docs/                    README screenshots
+scripts/
+  dev_shot.py            Renders demo windows and saves screenshots (light/dark)
+  dev_mock_test.py       End-to-end test against a local mock OpenAI streaming server
+  dev_edge_test.py       Edge-flow test: over-limit prompt, connection error, missing API key
+  dev_frozen_e2e.py      GUI end-to-end test driving the frozen EXE via synthetic mouse events
+  dev_smoke_api.py       Runs frozen EXE --smoke-test against a mock server (connection + streaming)
+  patch_build_dlls.py    Post-build DLL dependency patching for conda environments
+  make_icon.py           Generates assets/app.ico and app.png (Pillow)
+build.bat                PyInstaller build script
+requirements.txt         Runtime dependencies
+requirements-build.txt   Build dependencies (PyInstaller)
+```
+
+## Troubleshooting & diagnostics
+- **Nothing happens on click-and-copy in a specific app**: apps running elevated (as Administrator) reject synthetic input from a normal-privilege process. Run QuickGloss as Administrator (or the target app as a normal user). Some games, remote-desktop windows and custom-rendered UIs block synthetic keys entirely.
+- **Clipboard content not restored perfectly**: QuickGloss snapshots every clipboard format it can read; exotic formats or clipboard managers that intercept the copy may prevent a perfect restore.
+- **Proxy / network errors**: the OpenAI SDK (httpx) honors system and environment proxies. If a local proxy blocks the API host or loopback addresses, configure the proxy to bypass it or set `NO_PROXY=127.0.0.1,localhost` (and the API host if needed).
+- **HTTP errors**: 401 bad API key, 403 permission/model access, 404 wrong Base URL or model, 429 rate/credit limit, 5xx gateway errors — each is mapped to a readable message in the card, which offers **Retry** or **Open Settings** where relevant.
+- **Logs**: uncaught exceptions in windowed mode are appended to `%APPDATA%\WordTranslator\error.log`.
+- **Event trace**: set the environment variable `WT_DEBUG_LOG=<path>` before launching to log mouse gestures, clipboard capture, request start/completion and exceptions to that file. There is no overhead when it is unset.
+- **Hotkey fails to register**: choose a combination with `Ctrl` / `Alt` / `Shift` plus a letter, digit or F-key in Settings; a tray notification is shown if registration fails.
+
+## Known limitations
+- Windows only (uses Win32 extended window styles, the registry, clipboard sequence numbers and Qt WebEngine).
+- Requires a model endpoint that supports OpenAI-compatible streaming `/chat/completions`.
+- Elevated (Administrator) windows cannot receive synthetic input from a non-elevated QuickGloss.
+- Some applications that block synthetic keystrokes cannot be captured.
+- The API key is stored in plain text in `%APPDATA%\WordTranslator\config.json`.
+- The standalone build is large (~370 MB) because it embeds Chromium via Qt WebEngine.
+
+## Development & verification
+```bash
+python scripts/make_icon.py              # Regenerate the app icon
+python scripts/dev_shot.py               # Screenshot demo (light theme) → _shots/
+SHOT_DARK=1 python scripts/dev_shot.py   # Screenshot demo (dark theme) → _shots_dark/
+python scripts/dev_mock_test.py          # End-to-end test against a mock OpenAI server (source)
+python scripts/dev_edge_test.py          # Error / over-limit / missing-API-key flows
+python scripts/dev_smoke_api.py          # Frozen EXE API self-test against a mock server
+python scripts/dev_frozen_e2e.py         # Frozen EXE GUI end-to-end test (synthetic mouse)
+python main.py --smoke-test              # Startup smoke test (quits after 2.5 s)
+python main.py --render-test out.png     # Render sample Markdown/LaTeX in a result card and screenshot it
+build.bat                                # Build the portable EXE with PyInstaller
+```
+
+## Credits & licenses
+Bundled third-party assets retain their original licenses:
+- **KaTeX** 0.16.11 — MIT
+- **marked** 12.0.2 — MIT
+- **DOMPurify** 3.1.6 — Apache-2.0 / MPL-2.0
+- **PyQt5 / Qt WebEngine** — GPL v3 (or Qt commercial license)
+- **pynput** — LGPL-3.0
+- **OpenAI Python SDK** — Apache-2.0
+- **PyInstaller** — GPL v2 with bootloader exception
+
+Chinese documentation: [README.zh-CN.md](README.zh-CN.md)
