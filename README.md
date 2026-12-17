@@ -16,7 +16,17 @@
   <a href="README.zh-CN.md"><img alt="中文说明" src="https://img.shields.io/badge/lang-简体中文-6B7280"></a>
 </p>
 
-QuickGloss lives in the Windows system tray and watches for text selections in any application — browsers, PDF readers, Office, WeChat, terminals, IDEs. Highlight a word, a sentence, or a paragraph, and QuickGloss sends it to any OpenAI-compatible (`/chat/completions`) or Anthropic-compatible (`/v1/messages`) model — DeepSeek, Zhipu GLM (including its Anthropic endpoint), Anthropic Claude, OpenAI, Qwen, or your own gateway — and renders a streamed translation in a sleek popup next to your cursor. For long webpages or documents, long text is automatically split into chunks and translated sequentially into one merged result card; you can also copy a whole page/document (`Ctrl+A/C`) and press `Ctrl+Alt+V` (or tray → **Translate clipboard**) to translate the clipboard directly. Mathematical formulas are rendered with a bundled offline KaTeX, so papers and technical documents keep their equations intact. Press `Ctrl+Alt+S` (or choose **截图翻译** in the tray menu), drag over any screen region, and QuickGloss sends the PNG to a vision-capable model (VLM) to recognize and translate the text inside the image into your target language.
+QuickGloss v1.0.0 is a complete Windows tray translation assistant: highlight text in any application (browsers, PDF readers, Office, WeChat, terminals, IDEs), copy a whole document, or capture a screen region, and QuickGloss translates it with any OpenAI-compatible (`/chat/completions`) or Anthropic-compatible (`/v1/messages`) model — DeepSeek, Zhipu GLM (including its Anthropic endpoint), Anthropic Claude, OpenAI, Qwen, or your own gateway. Translations stream into a sleek frameless card with full **Markdown + LaTeX** rendering (bundled offline KaTeX), three copy modes (**Markdown source / clean plain text / formatted rich text**), and directly clickable links. Long documents are automatically split into sequential chunks, clipboard text can be translated without selecting (`Ctrl+Alt+V`), and screenshots are sent to a vision-capable model (VLM) to recognize and translate the text inside the image (`Ctrl+Alt+S`). The interface ships in **中文 / English** with instant light/dark theme switching and a built-in **?** user guide.
+
+## Overview
+
+- **Selection translation** — drag-select, Shift+click, double-click word or triple-click paragraph; only real I-beam text selections trigger (dragging windows/scrollbars never does). A focus-less floating button with configurable size and cursor offsets appears by default, or switch to auto-translate; a global hotkey (default `Ctrl+Alt+T`) translates the current selection instantly.
+- **Clipboard translation** — copy an entire webpage or document (`Ctrl+A`, `Ctrl+C`), then press `Ctrl+Alt+V` or choose the tray action; the clipboard itself is never modified.
+- **Screenshot translation (VLM)** — press `Ctrl+Alt+S` or use the tray menu, drag over any screen region on any monitor, and the image goes straight to a vision-capable model. Only visible text is translated (no image description, no local OCR, no clipboard writes); an optional dedicated VLM model can be configured.
+- **Translation engine** — OpenAI-compatible and Anthropic-compatible protocols, streaming output, five provider presets plus Custom, automatic language-direction detection, context-aware tone (academic / technical / legal / news / casual) with optional style overrides and extra instructions, retry logic and readable provider error messages.
+- **Result card** — Markdown and LaTeX (`$...$`, `$$...$$`, `\(...\)`, `\[...\]`) rendered offline; source/translation toggle; retranslate; copy as Markdown, plain text or rich text; clickable `http`/`https`/`mailto` links with `www.`/scheme-less normalization; pin, drag, click-outside auto-close and three font sizes.
+- **Long-text efficiency** — text above 1,800 characters is chunked at paragraph/sentence boundaries and translated sequentially into one merged card with progress (`· 1/4`); selections above the configurable 5,000-character limit ask for confirmation first.
+- **Customization & help** — 中文 / English UI, Follow system / Light / Dark theme, floating-button diameter/offsets, launch at login, connection test, and a themed built-in user guide opened from the **?** button in the Settings header.
 
 ## Screenshots
 
@@ -98,22 +108,13 @@ QuickGloss lives in the Windows system tray and watches for text selections in a
 
 ## Download
 
-Prebuilt portable builds are published on [GitHub Releases](https://github.com/LiangRichard13/quick-gloss/releases/latest):
+The portable build is published on [GitHub Releases](https://github.com/LiangRichard13/quick-gloss/releases/latest):
 
 | Release | Asset | Notes |
 | --- | --- | --- |
-| v1.7.0 | `QuickGloss-v1.7.0-win64-portable.zip` | Copy modes: result-card copy menu with Markdown source, clean plain text, and formatted rich text (light palette, clean plain-text fallback); directly clickable result links (http/https/mailto, `www.`/scheme-less normalized, relative links blocked) |
-| v1.6.0 | `QuickGloss-v1.6.0-win64-portable.zip` | Built-in user guide: circular `?` in the Settings header opens a scrollable manual (中文 / English) that follows the light/dark theme and live language switches |
-| v1.5.0 | `QuickGloss-v1.5.0-win64-portable.zip` | Long-document auto-chunked translation with progress, Translate clipboard (tray + `Ctrl+Alt+V`), source/translation toggle in result card, Retranslate button, QuickGloss Q+sparkle brand logo; removed glossary & history |
-| v1.4.0 | `QuickGloss-v1.4.0-win64-portable.zip` | QuickGloss Q+sparkle logo & floating button, result-card Retranslate button, combo text clipping fix (`结果窗字号`); (glossary/history added then removed in v1.5.0) |
-| v1.3.1 | `QuickGloss-v1.3.1-win64-portable.zip` | UI polish: English settings window width now adapts to content (no right-side clipping), button renders `Save & apply` correctly, compact layout fits without scrolling, accent section bars / header divider / gradient primary button / refined input & hover styles |
-| v1.3.0 | `QuickGloss-v1.3.0-win64-portable.zip` | Theme switch (header button + Follow system/Light/Dark) and instant bilingual UI (中文 / English) across settings, tray, result card and messages |
-| v1.2.0 | `QuickGloss-v1.2.0-win64-portable.zip` | Screenshot translation (VLM): tray menu + `Ctrl+Alt+S` full-screen region capture, optional dedicated VLM model, PNG ≤ 2000 px, reuses the result card; refreshed 2026 provider model presets |
-| v1.1.0 | `QuickGloss-v1.1.0-win64-portable.zip` | Anthropic-compatible protocol support (Messages API streaming + non-stream fallback), new presets (Zhipu GLM Anthropic endpoint, Anthropic Claude), provider error surfacing inside HTTP 200 bodies, improved 400/429 diagnostics |
-| v1.0.1 | `QuickGloss-v1.0.1-win64-portable.zip` | Bug-fix release: I-beam text-cursor filtering (no more window-drag false triggers), Shift+click selection support, empty-stream non-stream fallback, settings alignment fix |
-| v1.0.0 | `QuickGloss-v1.0.0-win64-portable.zip` | Windows 10/11 x64; unzip and run `WordTranslator.exe`, no Python installation required |
+| v1.0.0 | `QuickGloss-v1.0.0-win64-portable.zip` | Unified release with the complete feature set described in this README — selection / clipboard / screenshot translation, dual protocols, streaming Markdown + LaTeX, long-document chunking, three copy modes, clickable links, bilingual themeable UI and the built-in user guide |
 
-The portable folder is self-contained (~370 MB extracted). Settings and API keys are stored in `%APPDATA%\WordTranslator\config.json`.
+The portable folder is self-contained (~370 MB extracted); unzip it and run `WordTranslator.exe`, no Python installation required. Settings and API keys are stored in `%APPDATA%\WordTranslator\config.json`.
 
 ## Quick start (from source)
 ```bash
