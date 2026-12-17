@@ -3,7 +3,7 @@
 
 APP_NAME = "WordTranslator"
 APP_TITLE = "划词翻译"
-APP_VERSION = "1.6.0"
+APP_VERSION = "1.7.0"
 RUN_REG_NAME = "WordTranslator"
 
 TARGET_LANGUAGES = [

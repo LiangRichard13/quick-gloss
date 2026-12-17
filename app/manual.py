@@ -51,7 +51,9 @@ _ZH_SECTIONS = [
     ("结果窗口", [
         ("ul", [
             "译文流式显示，支持 Markdown（标题、列表、表格、代码块等）和 LaTeX 公式：行内 $...$ 或 \\(...\\)，独立 $$...$$ 或 \\[...\\]。",
+            "译文中的链接可直接点击，在系统默认浏览器（或邮件程序）中打开；以 www. 开头或省略协议的域名会自动补全为 https://。",
             "右上角按钮依次为：显示原文/译文切换（有原文时）、重新翻译、复制译文、固定窗口、关闭。",
+            "点击复制按钮可选择三种复制方式：<b>Markdown 源码</b>、<b>纯文本</b>（去掉标记，保留列表、表格与公式文本）、<b>富文本</b>（保留标题、加粗、表格、代码块等格式及渲染后的公式，适合粘贴到 Word 等文档）。",
             "默认点击窗口外会自动关闭；点击图钉固定后，点击外部不会关闭；拖动顶栏可移动窗口。",
             "较长文本会自动按段落或句子拆分后顺序翻译，标题栏显示当前进度（如 · 2/4），所有分段自动合并到同一窗口。",
         ]),
@@ -111,7 +113,9 @@ _EN_SECTIONS = [
     ("Result window", [
         ("ul", [
             "Translations stream in and support Markdown (headings, lists, tables, code blocks, etc.) and LaTeX math: inline $...$ or \\(...\\), display $$...$$ or \\[...\\].",
+            "Links in the translation are clickable and open in your default browser (or mail app); www. or scheme-less domains are completed to https:// automatically.",
             "Header buttons, left to right: toggle original/translation (when source exists), retranslate, copy translation, pin window, close.",
+            "The copy button opens a menu with three formats: <b>Markdown source</b>, <b>plain text</b> (markup stripped, lists/tables/formula text kept), or <b>rich text</b> (formatted headings, bold, tables, code blocks and rendered math, ready to paste into Word and similar apps).",
             "By default clicking outside closes the window. Pin it with the pin button to keep it open; drag the header to move it.",
             "Long text is split at paragraph or sentence boundaries and translated sequentially. The header shows progress (e.g. · 2/4) and all parts are merged into the same window.",
         ]),

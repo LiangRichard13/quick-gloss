@@ -72,11 +72,11 @@ QuickGloss lives in the Windows system tray and watches for text selections in a
 ### Result card
 - Frameless rounded card with a soft shadow, positioned near the cursor and flipped or clamped to stay on-screen.
 - Header shows the detected source → target language (e.g. `英文 → 简体中文`) and can be dragged to move the card.
-- **Copy**: one click copies the raw Markdown translation (the icon briefly turns into a check mark).
+- **Copy**: the copy button opens a three-format menu — **Markdown source** (raw translation with formulas, the previous default), **plain text** (Markdown markup removed; headings, bullets, tables, code and formula TeX kept as readable text), or **rich text** (formatted headings, bold/italic, tables, code blocks and rendered KaTeX math; dark-theme colors normalized to a light, document-friendly palette). The icon briefly turns into a check mark, and the clipboard's plain-text fallback is always the clean plain-text version.
 - **Pin**: pinned cards stay open when you click outside or switch focus; click the pin again to unpin. Multiple pinned cards can coexist.
 - **Auto-close**: unpinned cards close when you click outside or the window loses focus.
 - **LaTeX & Markdown**: bundled offline KaTeX 0.16.11 + marked 12 + DOMPurify 3. No network access is needed to render results. Supports `$...$`, `$$...$$`, `\(...\)`, `\[...\]`, headings, lists, tables, code blocks, blockquotes and links. Currency-like text such as `$5 and $10` is not mistaken for math.
-- Context menu is disabled; external links open in your default browser from the sanitized page.
+- Context menu is disabled. **Links are directly clickable**: `http` / `https` / `mailto` links open in your default browser or mail app via the system handler, hover shows the URL and a pointer cursor, bare URLs / `www.` / scheme-less domain links are normalized to `https://`, and relative/unsafe links are blocked so the result page cannot be navigated away or broken.
 - **Theme & typography**: follows the Windows light/dark theme automatically; three font sizes (small 13 px / medium 15 px / large 17 px).
 - **States**: loading animation, streaming, error with **Retry**, missing-configuration prompt with **Open Settings**, oversized-text confirmation, and empty-response handling.
 
@@ -102,6 +102,7 @@ Prebuilt portable builds are published on [GitHub Releases](https://github.com/L
 
 | Release | Asset | Notes |
 | --- | --- | --- |
+| v1.7.0 | `QuickGloss-v1.7.0-win64-portable.zip` | Copy modes: result-card copy menu with Markdown source, clean plain text, and formatted rich text (light palette, clean plain-text fallback); directly clickable result links (http/https/mailto, `www.`/scheme-less normalized, relative links blocked) |
 | v1.6.0 | `QuickGloss-v1.6.0-win64-portable.zip` | Built-in user guide: circular `?` in the Settings header opens a scrollable manual (中文 / English) that follows the light/dark theme and live language switches |
 | v1.5.0 | `QuickGloss-v1.5.0-win64-portable.zip` | Long-document auto-chunked translation with progress, Translate clipboard (tray + `Ctrl+Alt+V`), source/translation toggle in result card, Retranslate button, QuickGloss Q+sparkle brand logo; removed glossary & history |
 | v1.4.0 | `QuickGloss-v1.4.0-win64-portable.zip` | QuickGloss Q+sparkle logo & floating button, result-card Retranslate button, combo text clipping fix (`结果窗字号`); (glossary/history added then removed in v1.5.0) |
@@ -249,6 +250,7 @@ docs/                    README screenshots
 scripts/
   dev_shot.py            Renders demo windows and saves screenshots (light/dark)
   dev_manual_shot.py     Renders the user guide & Settings header `?` button; checks live language/theme refresh
+  dev_copy_test.py       Tests copy modes (Markdown / plain text / rich HTML) and clickable link handling
   dev_mock_test.py       End-to-end test against a local mock OpenAI streaming server
   dev_edge_test.py       Edge-flow test: over-limit prompt, connection error, missing API key
   dev_frozen_e2e.py      GUI end-to-end test driving the frozen EXE via synthetic mouse events
@@ -288,6 +290,7 @@ python scripts/make_icon.py              # Regenerate the app icon
 python scripts/dev_shot.py               # Screenshot demo (light theme) → _shots/
 SHOT_DARK=1 python scripts/dev_shot.py   # Screenshot demo (dark theme) → _shots_dark/
 python scripts/dev_manual_shot.py        # User guide & Settings `?` button screenshots + interaction checks → _shots_manual/
+python scripts/dev_copy_test.py          # Copy modes (Markdown / plain text / rich HTML) + clickable link handling → _shots_copy/
 python scripts/dev_mock_test.py          # End-to-end test against a mock OpenAI server (source)
 python scripts/dev_edge_test.py          # Error / over-limit / missing-API-key flows
 python scripts/dev_smoke_api.py          # Frozen EXE API self-test against a mock server

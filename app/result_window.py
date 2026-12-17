@@ -6,16 +6,18 @@
 
 import ctypes
 import json
+import re
 import webbrowser
 
-from PyQt5.QtCore import QEvent, QPoint, QRectF, Qt, QTimer, QUrl, pyqtSignal
-from PyQt5.QtGui import QColor, QPainter
+from PyQt5.QtCore import QEvent, QMimeData, QPoint, QRectF, Qt, QTimer, QUrl, pyqtSignal
+from PyQt5.QtGui import QColor, QDesktopServices, QPainter
 from PyQt5.QtWebEngineWidgets import QWebEnginePage, QWebEngineView
 from PyQt5.QtWidgets import (
     QApplication,
     QFrame,
     QHBoxLayout,
     QLabel,
+    QMenu,
     QPushButton,
     QStackedLayout,
     QToolButton,
@@ -26,7 +28,7 @@ from PyQt5.QtWidgets import (
 from .config import web_assets_dir
 from .i18n import tr
 from .selection import OwnWindows
-from .theme import current_palette, page_theme, paint_card_shadow, result_qss
+from .theme import current_palette, menu_qss, page_theme, paint_card_shadow, result_qss
 
 ICON_COPY = "\uE8C8"
 ICON_CHECK = "\uE73E"
@@ -42,18 +44,61 @@ _BODY_BOTTOM = 12
 _EXTRA_H = _OUTER_T + _OUTER_B + _HEADER_H + _BODY_BOTTOM  # 76
 _WIDTH = 460
 
+_RGB_RE = re.compile(r"rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)")
+_VAR_RE = re.compile(r"var\(\s*--([a-zA-Z0-9_-]+)\s*(?:,\s*[^)]*)?\)")
+# 富文本复制统一导出为浅色、适合粘贴到文档的配色（深色主题的 Chromium 内联样式 -> 浅色）
+_RICH_LIGHT_MAP = {
+    (18, 20, 24): (255, 255, 255),    # page bg
+    (30, 33, 40): (255, 255, 255),    # card bg
+    (231, 233, 237): (31, 35, 40),    # main text
+    (154, 162, 175): (107, 114, 128), # muted text
+    (52, 58, 70): (229, 231, 235),    # border
+    (21, 24, 30): (243, 244, 246),    # code bg
+    (42, 47, 57): (229, 231, 235),    # code border
+    (59, 130, 246): (37, 99, 235),    # accent
+}
+# Chromium 复制选区时会把部分 CSS 变量原样写入内联样式，这里替换为浅色具体颜色
+_RICH_VAR_MAP = {
+    "bg": "rgb(255, 255, 255)",
+    "text": "rgb(31, 35, 40)",
+    "subtext": "rgb(107, 114, 128)",
+    "border": "rgb(229, 231, 235)",
+    "accent": "rgb(37, 99, 235)",
+    "code-bg": "rgb(243, 244, 246)",
+    "code-border": "rgb(229, 231, 235)",
+}
+
 
 class _ResultPage(QWebEnginePage):
-    """本地页面只允许加载本地资源；外部链接交给系统浏览器。"""
+    """本地页面只允许加载本地资源；外部链接交给系统默认程序打开。"""
+
+    def _open_external_url(self, url: QUrl):
+        try:
+            if QDesktopServices.openUrl(url):
+                return
+        except Exception:
+            pass
+        try:
+            webbrowser.open(url.toString())
+        except Exception:
+            pass
 
     def acceptNavigationRequest(self, url: QUrl, nav_type, is_main_frame: bool) -> bool:
-        if url.isLocalFile() or url.scheme() in ("data", "about", "qrc"):
+        scheme = url.scheme().lower()
+        if scheme in ("http", "https", "mailto"):
+            if is_main_frame and nav_type == QWebEnginePage.NavigationTypeLinkClicked:
+                target = QUrl(url)
+                QTimer.singleShot(0, lambda u=target: self._open_external_url(u))
+            return False
+        if url.isLocalFile() or scheme in ("data", "about", "qrc"):
+            # 允许加载本地结果页本身，但阻止点击相对链接后把结果页导航走
+            if (
+                is_main_frame
+                and nav_type == QWebEnginePage.NavigationTypeLinkClicked
+                and not url.path().lower().endswith("/result.html")
+            ):
+                return False
             return True
-        if url.scheme() in ("http", "https"):
-            try:
-                webbrowser.open(url.toString())
-            except Exception:
-                pass
         return False
 
     def javaScriptConsoleMessage(self, level, message, line, source):
@@ -89,6 +134,10 @@ class ResultWindow(QWidget):
         self._drag_offset = None
         self._key = f"result_{id(self)}"
         self._dots = 1
+        self._rich_copy_pending = False
+        self._rich_plain = ""
+        self._rich_restore_source = False
+        self._copy_feedback_seq = 0
 
         self.setWindowFlags(
             Qt.FramelessWindowHint | Qt.Tool | Qt.WindowStaysOnTopHint | Qt.NoDropShadowWindowHint
@@ -131,7 +180,9 @@ class ResultWindow(QWidget):
         self._retry_btn = self._make_btn(ICON_RETRY, tr("重新翻译", "Retranslate"))
         self._retry_btn.clicked.connect(self._on_retranslate)
         self._retry_btn.hide()
-        self._copy_btn = self._make_btn(ICON_COPY, tr("复制译文", "Copy translation"))
+        self._copy_btn = self._make_btn(
+            ICON_COPY, tr("复制译文（Markdown / 纯文本 / 富文本）", "Copy translation (Markdown / plain text / rich text)")
+        )
         self._pin_btn = self._make_btn(
             ICON_PIN, tr("固定窗口（点击外部不关闭）", "Pin window (stays open when clicking outside)")
         )
@@ -350,10 +401,15 @@ class ResultWindow(QWidget):
 
     # ---------- Web 页面 ----------
     def _on_loaded(self, ok: bool):
-        self._ready = bool(ok)
         if not ok:
+            if self._ready:
+                # 点击外部链接时 acceptNavigationRequest 返回 False，QtWebEngine 会补发
+                # loadFinished(False)；结果页本身仍完好，保留 _ready 与当前内容即可
+                self._apply_page_theme()
+                return
             self.show_error(tr("翻译结果页面加载失败。", "Failed to load the translation result page."))
             return
+        self._ready = True
         self._apply_page_theme()
         if self._pending_text or self._source_text:
             self._render_now(follow=self._stream_active and not self._show_source)
@@ -490,7 +546,9 @@ class ResultWindow(QWidget):
             return
         self._retry_btn.setToolTip(tr("重新翻译", "Retranslate"))
         self._update_source_button()
-        self._copy_btn.setToolTip(tr("复制译文", "Copy translation"))
+        self._copy_btn.setToolTip(
+            tr("复制译文（Markdown / 纯文本 / 富文本）", "Copy translation (Markdown / plain text / rich text)")
+        )
         self._pin_btn.setToolTip(
             tr("取消固定", "Unpin") if self.pinned
             else tr("固定窗口（点击外部不关闭）", "Pin window (stays open when clicking outside)")
@@ -498,19 +556,183 @@ class ResultWindow(QWidget):
         self._close_btn.setToolTip(tr("关闭", "Close"))
 
     # ---------- 交互 ----------
+    # ---------- 复制 ----------
     def _on_copy(self):
+        if not self._raw:
+            return
+        menu = QMenu(self)
+        menu.setWindowFlags(menu.windowFlags() | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint)
+        menu.setAttribute(Qt.WA_TranslucentBackground, True)
+        menu.setStyleSheet(menu_qss(self.palette_))
+        act_md = menu.addAction(tr("复制 Markdown 源码", "Copy Markdown source"))
+        act_plain = menu.addAction(tr("复制纯文本", "Copy plain text"))
+        act_rich = menu.addAction(tr("复制富文本（保留格式）", "Copy rich text (formatted)"))
+        pos = self._copy_btn.mapToGlobal(QPoint(0, self._copy_btn.height() + 2))
+        chosen = menu.exec_(pos)
+        if chosen is act_md:
+            self._copy_markdown()
+        elif chosen is act_plain:
+            self._copy_plain()
+        elif chosen is act_rich:
+            self._copy_rich()
+        menu.deleteLater()
+
+    def _show_copied(self):
+        if self._closed:
+            return
+        self._copy_btn.setText(ICON_CHECK)
+        self._copy_feedback_seq += 1
+        seq = self._copy_feedback_seq
+        QTimer.singleShot(1300, lambda: self._restore_copy_icon(seq))
+
+    def _restore_copy_icon(self, seq=None):
+        if self._closed:
+            return
+        if seq is not None and seq != self._copy_feedback_seq:
+            return
+        self._copy_btn.setText(ICON_COPY)
+
+    def _copy_markdown(self):
         if not self._raw:
             return
         try:
             QApplication.clipboard().setText(self._raw)
         except Exception:
             return
-        self._copy_btn.setText(ICON_CHECK)
-        QTimer.singleShot(1300, self._restore_copy_icon)
+        self._show_copied()
 
-    def _restore_copy_icon(self):
-        if not self._closed:
-            self._copy_btn.setText(ICON_COPY)
+    def _copy_plain(self):
+        if not self._raw:
+            return
+        if not self._ready:
+            try:
+                QApplication.clipboard().setText(self._raw)
+            except Exception:
+                return
+            self._show_copied()
+            return
+        self._js(
+            "window.getPlainText ? window.getPlainText(%s) : ''" % json.dumps(self._raw),
+            self._on_plain_text,
+        )
+
+    def _on_plain_text(self, text):
+        if self._closed:
+            return
+        plain = text if isinstance(text, str) and text.strip() else self._raw
+        try:
+            QApplication.clipboard().setText(plain)
+        except Exception:
+            return
+        self._show_copied()
+
+    def _copy_rich(self):
+        if not self._raw:
+            return
+        if not self._ready:
+            self._copy_plain()
+            return
+        if self._rich_copy_pending:
+            return
+        self._rich_copy_pending = True
+        self._rich_plain = ""
+        self._rich_restore_source = bool(self._show_source and self._source_text)
+        if self._rich_restore_source:
+            # 复制按钮始终复制译文：若当前正在看原文，先临时渲染译文供选区复制
+            self._show_source = False
+            self._update_source_button()
+            self._render_now(follow=False)
+        cb = QApplication.clipboard()
+        try:
+            cb.dataChanged.disconnect(self._on_rich_clipboard_changed)
+        except Exception:
+            pass
+        cb.dataChanged.connect(self._on_rich_clipboard_changed)
+        self._js(
+            "window.getPlainText ? window.getPlainText(%s) : ''" % json.dumps(self._raw),
+            self._begin_rich_select,
+        )
+        QTimer.singleShot(1200, self._rich_copy_timeout)
+
+    def _begin_rich_select(self, plain_text):
+        if self._closed or not self._rich_copy_pending:
+            return
+        self._rich_plain = plain_text if isinstance(plain_text, str) else ""
+        self._js(
+            "window.selectContentForCopy ? window.selectContentForCopy() : false",
+            self._trigger_rich_copy,
+        )
+
+    def _trigger_rich_copy(self, ok=None):
+        if self._closed or not self._rich_copy_pending:
+            return
+        try:
+            # QWebEnginePage.triggerAction(Copy) 要求视图持有焦点，否则不会写入剪贴板
+            self._view.setFocus()
+            self._page.triggerAction(QWebEnginePage.Copy)
+        except Exception:
+            self._rich_copy_timeout()
+
+    def _on_rich_clipboard_changed(self):
+        if self._closed or not self._rich_copy_pending:
+            return
+        cb = QApplication.clipboard()
+        md = cb.mimeData()
+        if md is None or not md.hasHtml():
+            return
+        html = md.html()
+        if not html:
+            return
+        try:
+            cb.dataChanged.disconnect(self._on_rich_clipboard_changed)
+        except Exception:
+            pass
+        self._rich_copy_pending = False
+        plain = self._rich_plain or md.text() or self._raw
+        new_md = QMimeData()
+        new_md.setHtml(self._normalize_rich_html(html))
+        new_md.setText(plain)
+        try:
+            cb.setMimeData(new_md)
+        except Exception:
+            pass
+        self._finish_rich_copy_state()
+        self._show_copied()
+
+    @staticmethod
+    def _normalize_rich_html(html: str) -> str:
+        def repl(m):
+            rgb = (int(m.group(1)), int(m.group(2)), int(m.group(3)))
+            light = _RICH_LIGHT_MAP.get(rgb)
+            if light is None:
+                return m.group(0)
+            return f"rgb({light[0]}, {light[1]}, {light[2]})"
+
+        html = _VAR_RE.sub(lambda m: _RICH_VAR_MAP.get(m.group(1), m.group(0)), html or "")
+        return _RGB_RE.sub(repl, html)
+
+    def _rich_copy_timeout(self):
+        if not self._rich_copy_pending:
+            return
+        self._rich_copy_pending = False
+        try:
+            QApplication.clipboard().dataChanged.disconnect(self._on_rich_clipboard_changed)
+        except Exception:
+            pass
+        self._finish_rich_copy_state()
+        try:
+            QApplication.clipboard().setText(self._rich_plain or self._raw)
+        except Exception:
+            return
+        self._show_copied()
+
+    def _finish_rich_copy_state(self):
+        self._js("window.clearCopySelection && window.clearCopySelection()")
+        if self._rich_restore_source and not self._closed:
+            self._show_source = True
+            self._update_source_button()
+            self._render_now(follow=False)
+        self._rich_restore_source = False
 
     def _toggle_pin(self):
         self.pinned = not self.pinned
@@ -571,6 +793,12 @@ class ResultWindow(QWidget):
             super().closeEvent(ev)
             return
         self._closed = True
+        if self._rich_copy_pending:
+            self._rich_copy_pending = False
+            try:
+                QApplication.clipboard().dataChanged.disconnect(self._on_rich_clipboard_changed)
+            except Exception:
+                pass
         self._dots_timer.stop()
         self._render_timer.stop()
         self._height_timer.stop()
