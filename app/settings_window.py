@@ -54,6 +54,7 @@ _OUTER = (16, 12, 16, 18)
 class SettingsWindow(QWidget):
     saved = pyqtSignal(dict)
     appearance_changed = pyqtSignal(dict)
+    help_requested = pyqtSignal()
     _testResult = pyqtSignal(bool, str)
 
     def __init__(self, parent=None):
@@ -111,6 +112,15 @@ class SettingsWindow(QWidget):
         hl.addWidget(title)
         hl.addWidget(sub)
         hl.addStretch(1)
+        self.help_btn = QToolButton(self._header)
+        self.help_btn.setObjectName("helpBtn")
+        self.help_btn.setText("?")
+        self.help_btn.setFixedSize(28, 28)
+        self.help_btn.setCursor(Qt.PointingHandCursor)
+        self.help_btn.setFocusPolicy(Qt.NoFocus)
+        self.help_btn.setToolTip(tr("使用说明（点击查看）", "User guide (click to open)"))
+        self.help_btn.clicked.connect(self.help_requested.emit)
+        hl.addWidget(self.help_btn)
         self.lang_btn = QToolButton(self._header)
         self.lang_btn.setObjectName("headerBtn")
         self.lang_btn.setFixedSize(38, 28)

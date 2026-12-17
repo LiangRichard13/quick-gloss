@@ -13,6 +13,7 @@ dist/
 # Local verification / debug artifacts
 _shots/
 _shots_dark/
+_shots_manual/
 _tmp_assets/
 _build*.log
 _debug*.log

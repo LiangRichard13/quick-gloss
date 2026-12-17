@@ -79,7 +79,7 @@ def page_theme(p: dict, font_key: str = "medium") -> dict:
 
 def settings_qss(p: dict) -> str:
     return f"""
-QFrame#settingsCard {{
+QFrame#settingsCard, QFrame#manualCard {{
     background: {p['card']};
     border: 1px solid {p['card_border']};
     border-radius: 14px;
@@ -119,6 +119,23 @@ QLabel[role="field"] {{
 QLabel[role="hint"] {{
     color: {p['subtext']};
     font-size: 12px;
+}}
+QLabel[role="manualText"] {{
+    color: {p['text']};
+    font-size: 13px;
+}}
+QLabel[role="bullet"] {{
+    color: {p['accent']};
+    font-size: 13px;
+    font-weight: 700;
+}}
+QLabel#manualBadge {{
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 {p['accent_top']}, stop:1 {p['accent']});
+    color: #ffffff;
+    border-radius: 12px;
+    font-family: "Segoe UI", "Microsoft YaHei UI", sans-serif;
+    font-size: 13px;
+    font-weight: 700;
 }}
 QLineEdit, QPlainTextEdit, QComboBox, QSpinBox, QKeySequenceEdit {{
     background: {p['input_bg']};
@@ -223,6 +240,23 @@ QToolButton#headerBtn {{
 QToolButton#headerBtn:hover {{
     background: {p['hover']};
     color: {p['text']};
+}}
+QToolButton#helpBtn {{
+    background: transparent;
+    border: 1px solid {p['input_border']};
+    border-radius: 14px;
+    color: {p['subtext']};
+    font-family: "Segoe UI", "Microsoft YaHei UI", sans-serif;
+    font-size: 13px;
+    font-weight: 700;
+}}
+QToolButton#helpBtn:hover {{
+    background: {p['hover']};
+    border-color: {p['accent']};
+    color: {p['accent']};
+}}
+QToolButton#helpBtn:pressed {{
+    background: {p['border']};
 }}
 QScrollArea {{
     background: transparent;

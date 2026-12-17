@@ -60,6 +60,7 @@ class TranslatorApp(QObject):
         self._clip_state = None
         self._settings = None
         self._overlay = None
+        self._manual = None
 
         if not self._acquire_single_instance():
             sys.exit(0)
@@ -216,6 +217,7 @@ class TranslatorApp(QObject):
             self._settings = SettingsWindow()
             self._settings.saved.connect(self._on_settings_saved)
             self._settings.appearance_changed.connect(self._on_appearance_changed)
+            self._settings.help_requested.connect(self.open_manual)
         self._settings.load_from(self.cfg)
         self._settings.show()
         self._settings.raise_()
@@ -243,11 +245,27 @@ class TranslatorApp(QObject):
         except Exception:
             pass
         self._refresh_menu_theme()
+        if self._manual is not None:
+            try:
+                self._manual.apply_external_appearance()
+            except Exception:
+                pass
         if self._settings is not None:
             if new_lang != old_lang:
                 QTimer.singleShot(0, self._rebuild_settings_for_language)
             else:
                 self._settings.apply_external_appearance()
+
+    def open_manual(self):
+        if self._manual is None:
+            from .manual import ManualDialog
+
+            self._manual = ManualDialog()
+        if self._manual.isVisible():
+            self._manual.raise_()
+            self._manual.activateWindow()
+            return
+        self._manual.show_centered(self._settings)
 
     def _rebuild_settings_for_language(self):
         old = self._settings
@@ -264,6 +282,7 @@ class TranslatorApp(QObject):
         new_win = SettingsWindow()
         new_win.saved.connect(self._on_settings_saved)
         new_win.appearance_changed.connect(self._on_appearance_changed)
+        new_win.help_requested.connect(self.open_manual)
         new_win.load_from(state)
         if pos is not None:
             new_win.move(pos)
@@ -686,6 +705,11 @@ class TranslatorApp(QObject):
             except Exception:
                 pass
             self._overlay = None
+        if self._manual is not None:
+            try:
+                self._manual.close()
+            except Exception:
+                pass
         for w in list(self.result_windows):
             try:
                 w.pinned = False
