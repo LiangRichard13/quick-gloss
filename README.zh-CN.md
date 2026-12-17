@@ -44,11 +44,16 @@
 
 ## 下载
 
-免安装便携版发布在 [GitHub Releases](https://github.com/LiangRichard13/quick-gloss/releases/latest)：
+Windows 安装包与免安装便携版均发布在 [GitHub Releases](https://github.com/LiangRichard13/quick-gloss/releases/latest)：
 
 | 版本 | 安装包 | 说明 |
 | --- | --- | --- |
-| v1.0.0 | `QuickGloss-v1.0.0-win64-portable.zip` | 当前统一版本，包含本文介绍的全部功能；Windows 10/11 64 位，解压后运行 `WordTranslator.exe`，无需安装 Python |
+| v1.0.0 | `QuickGloss-v1.0.0-win64-setup.exe` | **安装版（推荐）**：按当前用户安装到 `%LOCALAPPDATA%\Programs\QuickGloss`（无需管理员权限），创建开始菜单快捷方式与可选桌面快捷方式，注册卸载程序；安装/卸载前自动结束运行中的 QuickGloss，卸载时保留 `%APPDATA%\WordTranslator` 中的配置与 API Key |
+| v1.0.0 | `QuickGloss-v1.0.0-win64-portable.zip` | **便携版**：解压整个文件夹后直接运行 `WordTranslator.exe`，无需安装 |
+
+两个包都包含本文介绍的全部功能与完整运行环境（解压后约 370 MB，无需安装 Python）。配置与 API Key 保存在 `%APPDATA%\WordTranslator\config.json`。
+
+> 当前未做代码签名，首次运行安装包时 Windows SmartScreen 可能提示“未知发布者”，点击“更多信息 → 仍要运行”即可。
 
 ## 环境要求
 
@@ -109,6 +114,16 @@ build.bat
 
 若窗口模式启动异常，可查看 `%APPDATA%\WordTranslator\error.log`。排查交互链路时可设置环境变量 `WT_DEBUG_LOG=<日志文件路径>` 再启动，程序会把鼠标手势、剪贴板取词、请求发起/完成等事件写入该文件（不设置时无任何额外开销）。
 
+### 制作 Windows 安装包
+
+安装包脚本为 `installer/QuickGloss.iss`（Inno Setup 6：当前用户安装、开始菜单/桌面快捷方式、卸载程序、版本信息、安装与卸载前自动结束进程）。先执行 `build.bat` 生成便携目录，再用 Inno Setup 6 编译：
+
+```bat
+"C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\QuickGloss.iss
+```
+
+产物：`dist\QuickGloss-v1.0.0-win64-setup.exe`。安装到 `%LOCALAPPDATA%\Programs\QuickGloss`，并在 Windows「设置 → 应用」中注册卸载项；卸载不会删除 `%APPDATA%\WordTranslator\config.json`。
+
 ## 目录结构
 
 ```
@@ -138,6 +153,7 @@ scripts/                 开发验证脚本与构建辅助（非运行时依赖�
   dev_smoke_api.py       冻结版 API 自检（启动本地 Mock 校验连接与流式调用）
   patch_build_dlls.py    打包后补齐 conda 环境缺失 DLL
   make_icon.py           图标生成
+installer/QuickGloss.iss  Inno Setup 6 安装包脚本（安装向导、快捷方式、卸载程序）
 build.bat / requirements*.txt / WordTranslator.spec
 ```
 

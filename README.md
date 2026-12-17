@@ -108,13 +108,16 @@ QuickGloss v1.0.0 is a complete Windows tray translation assistant: highlight te
 
 ## Download
 
-The portable build is published on [GitHub Releases](https://github.com/LiangRichard13/quick-gloss/releases/latest):
+The **Windows installer** and portable build are published on [GitHub Releases](https://github.com/LiangRichard13/quick-gloss/releases/latest):
 
 | Release | Asset | Notes |
 | --- | --- | --- |
-| v1.0.0 | `QuickGloss-v1.0.0-win64-portable.zip` | Unified release with the complete feature set described in this README — selection / clipboard / screenshot translation, dual protocols, streaming Markdown + LaTeX, long-document chunking, three copy modes, clickable links, bilingual themeable UI and the built-in user guide |
+| v1.0.0 | `QuickGloss-v1.0.0-win64-setup.exe` | **Installer (recommended)** — per-user install to `%LOCALAPPDATA%\Programs\QuickGloss` (no administrator rights required), Start Menu shortcut and optional desktop shortcut, registered uninstaller, automatically closes a running instance before install/uninstall; user settings in `%APPDATA%\WordTranslator` are kept on uninstall |
+| v1.0.0 | `QuickGloss-v1.0.0-win64-portable.zip` | **Portable** — unzip the folder and run `WordTranslator.exe`, no installation required |
 
-The portable folder is self-contained (~370 MB extracted); unzip it and run `WordTranslator.exe`, no Python installation required. Settings and API keys are stored in `%APPDATA%\WordTranslator\config.json`.
+Both builds contain the complete feature set described in this README and the self-contained runtime (~370 MB extracted, no Python installation required). Settings and API keys are stored in `%APPDATA%\WordTranslator\config.json`.
+
+> The binaries are not code-signed, so Windows SmartScreen may show an "unknown publisher" warning on first run — choose **More info → Run anyway**.
 
 ## Quick start (from source)
 ```bash
@@ -135,6 +138,16 @@ The output is `dist\WordTranslator\WordTranslator.exe`. Distribute the **whole `
 3. Runs `scripts\patch_build_dlls.py`, which scans PE import tables in `dist` and copies any still-missing DLLs from the local Python environment — a safety net for conda-based PyQt5 builds.
 
 > The executable, configuration folder and registry value are named `WordTranslator` for compatibility; the project itself is called QuickGloss.
+
+### Building the Windows installer
+
+The Inno Setup 6 script is `installer\QuickGloss.iss` (per-user install, Start Menu/desktop shortcuts, uninstaller, version info, process stop on install/uninstall). After building the portable folder with `build.bat`, compile it with [Inno Setup 6](https://jrsoftware.org/isinfo.php):
+
+```bat
+"C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\QuickGloss.iss
+```
+
+Output: `dist\QuickGloss-v1.0.0-win64-setup.exe`. The installer places the app in `%LOCALAPPDATA%\Programs\QuickGloss`, registers an uninstaller in Windows Settings → Apps, and leaves `%APPDATA%\WordTranslator\config.json` untouched on uninstall.
 
 ## Settings reference
 
@@ -259,7 +272,8 @@ scripts/
   dev_smoke_anthropic.py Runs frozen EXE --smoke-test against a mock Anthropic server (connection + streaming)
   patch_build_dlls.py    Post-build DLL dependency patching for conda environments
   make_icon.py           Generates assets/app.ico and app.png (Pillow)
-build.bat                PyInstaller build script
+build.bat                PyInstaller portable build script
+installer/QuickGloss.iss Inno Setup 6 installer script (setup exe, shortcuts, uninstaller)
 requirements.txt         Runtime dependencies
 requirements-build.txt   Build dependencies (PyInstaller)
 ```
