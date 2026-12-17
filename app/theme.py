@@ -137,9 +137,6 @@ QLineEdit:hover, QPlainTextEdit:hover, QComboBox:hover, QSpinBox:hover, QKeySequ
 QLineEdit:focus, QPlainTextEdit:focus, QComboBox:focus, QSpinBox:focus, QKeySequenceEdit:focus {{
     border: 1px solid {p['accent']};
 }}
-QComboBox {{
-    padding-right: 28px;
-}}
 QComboBox::drop-down {{
     border: none;
     width: 28px;

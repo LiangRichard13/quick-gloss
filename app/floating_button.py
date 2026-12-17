@@ -28,7 +28,7 @@ class FloatingButton(QWidget):
         self.setFixedSize(self._size, self._size)
         self.setCursor(Qt.PointingHandCursor)
         self.setMouseTracking(True)
-        self.setToolTip("点击翻译选中文本")
+        self.setToolTip("QuickGloss")
         self._anchor = (0, 0)
         self._hover = False
         self._hide_timer = QTimer(self)
@@ -135,6 +135,8 @@ class FloatingButton(QWidget):
             pass
 
     def paintEvent(self, e):
+        from .brand import draw_quickgloss_logo
+
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing, True)
         s = float(self.width())
@@ -146,23 +148,5 @@ class FloatingButton(QWidget):
         for i, alpha in ((2.5 * k, 12), (1.6 * k, 24), (0.8 * k, 40)):
             p.setBrush(QColor(0, 0, 0, alpha))
             p.drawEllipse(r.adjusted(-i, -i + 1.2 * k, i, i + 1.2 * k))
-        grad = QLinearGradient(r.topLeft(), r.bottomRight())
-        if self._hover:
-            grad.setColorAt(0, QColor("#60A5FA"))
-            grad.setColorAt(1, QColor("#3B82F6"))
-        else:
-            grad.setColorAt(0, QColor("#4F8FF7"))
-            grad.setColorAt(1, QColor("#2563EB"))
-        p.setBrush(QBrush(grad))
-        p.setPen(Qt.NoPen)
-        p.drawEllipse(r)
-        p.setPen(QPen(QColor(255, 255, 255, 60), max(1.0, k)))
-        p.setBrush(Qt.NoBrush)
-        p.drawEllipse(r.adjusted(0.5 * k, 0.5 * k, -0.5 * k, -0.5 * k))
-        p.setPen(QColor("#FFFFFF"))
-        f = QFont("Microsoft YaHei UI")
-        f.setPixelSize(max(9, int(round(s * 0.37))))
-        f.setBold(True)
-        p.setFont(f)
-        p.drawText(self.rect(), Qt.AlignCenter, "译")
+        draw_quickgloss_logo(p, r, circle=True, hover=self._hover)
         p.end()

@@ -82,13 +82,25 @@ def decide_direction(text: str, target: str):
     return effective, fallback, detected
 
 
-def build_messages(text: str, target: str, fallback: str, style_mode: str = "auto", extra_prompt: str = "") -> list:
+def build_messages(
+    text: str,
+    target: str,
+    fallback: str,
+    style_mode: str = "auto",
+    extra_prompt: str = "",
+    glossary: str = "",
+) -> list:
     sys_prompt = _SYSTEM_PROMPT.format(target=target, fallback=fallback)
     style_extra = _STYLE_EXTRA.get(style_mode)
     if style_extra:
         sys_prompt += "\n" + style_extra
     if extra_prompt and extra_prompt.strip():
         sys_prompt += "\n用户附加要求（优先遵守，但不得违背输出格式约定）：" + extra_prompt.strip()
+    if glossary and glossary.strip():
+        sys_prompt += (
+            "\n术语表（必须严格遵循以下术语译法，每行一条 原词=译文；即使与常规译法不同也以此为准）：\n"
+            + glossary.strip()
+        )
     return [
         {"role": "system", "content": sys_prompt},
         {"role": "user", "content": text},
@@ -316,6 +328,7 @@ def build_screenshot_messages(
     fallback: str,
     style_mode: str = "auto",
     extra_prompt: str = "",
+    glossary: str = "",
     protocol: str = "openai",
 ) -> list:
     """构造截图翻译（VLM）消息：系统提示词 + 图片内容块。"""
@@ -325,6 +338,11 @@ def build_screenshot_messages(
         sys_prompt += "\n" + style_extra
     if extra_prompt and extra_prompt.strip():
         sys_prompt += "\n用户附加要求（优先遵守，但不得违背输出格式约定）：" + extra_prompt.strip()
+    if glossary and glossary.strip():
+        sys_prompt += (
+            "\n术语表（必须严格遵循以下术语译法，每行一条 原词=译文）：\n"
+            + glossary.strip()
+        )
     instruction = "请识别并翻译这张图片中的文字。"
     if (protocol or "openai") == "anthropic":
         user_content = [

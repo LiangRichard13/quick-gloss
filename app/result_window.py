@@ -33,6 +33,7 @@ ICON_CHECK = "\uE73E"
 ICON_PIN = "\uE718"
 ICON_UNPIN = "\uE77A"
 ICON_CLOSE = "\uE8BB"
+ICON_RETRY = "\uE72C"
 
 _OUTER_L, _OUTER_T, _OUTER_R, _OUTER_B = 14, 10, 14, 16
 _HEADER_H = 38
@@ -120,6 +121,10 @@ class ResultWindow(QWidget):
         hl.addWidget(self._lang_label)
         hl.addStretch(1)
 
+        self._retranslate_cb = None
+        self._retry_btn = self._make_btn(ICON_RETRY, tr("重新翻译", "Retranslate"))
+        self._retry_btn.clicked.connect(self._on_retranslate)
+        self._retry_btn.hide()
         self._copy_btn = self._make_btn(ICON_COPY, tr("复制译文", "Copy translation"))
         self._pin_btn = self._make_btn(
             ICON_PIN, tr("固定窗口（点击外部不关闭）", "Pin window (stays open when clicking outside)")
@@ -128,6 +133,7 @@ class ResultWindow(QWidget):
         self._copy_btn.clicked.connect(self._on_copy)
         self._pin_btn.clicked.connect(self._toggle_pin)
         self._close_btn.clicked.connect(self.close)
+        hl.addWidget(self._retry_btn)
         hl.addWidget(self._copy_btn)
         hl.addWidget(self._pin_btn)
         hl.addWidget(self._close_btn)
@@ -430,9 +436,22 @@ class ResultWindow(QWidget):
             self._apply_page_theme()
         self.update()
 
+    def set_retranslate(self, cb):
+        self._retranslate_cb = cb
+        self._retry_btn.setVisible(cb is not None)
+
+    def _on_retranslate(self):
+        cb = self._retranslate_cb
+        if cb is not None:
+            try:
+                cb()
+            except Exception:
+                pass
+
     def refresh_language(self):
         if self._closed:
             return
+        self._retry_btn.setToolTip(tr("重新翻译", "Retranslate"))
         self._copy_btn.setToolTip(tr("复制译文", "Copy translation"))
         self._pin_btn.setToolTip(
             tr("取消固定", "Unpin") if self.pinned

@@ -12,6 +12,7 @@ from PyQt5.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
 from .clipboard_util import get_clipboard_seq, restore_clipboard, send_ctrl_c, snapshot_clipboard
 from .config import is_autostart_enabled, load_config, save_config, set_autostart, set_theme_override
+from . import history as history_mod
 from .debug_log import dlog
 from .i18n import get_language, is_en, script_label, set_language, target_label, tr
 from .constants import APP_TITLE, SCRIPT_LABELS
@@ -26,25 +27,16 @@ SERVER_NAME = "WordTranslator-SingleInstance"
 
 
 def make_app_icon() -> QIcon:
+    from .brand import draw_quickgloss_logo
+
     icon = QIcon()
-    for size in (16, 20, 24, 32, 48, 64, 128):
+    for size in (16, 20, 24, 32, 48, 64, 128, 256):
         pm = QPixmap(size, size)
         pm.fill(Qt.transparent)
         p = QPainter(pm)
         p.setRenderHint(QPainter.Antialiasing, True)
-        grad = QLinearGradient(0, 0, size, size)
-        grad.setColorAt(0, QColor("#4F8FF7"))
-        grad.setColorAt(1, QColor("#2563EB"))
-        m = max(1.0, size * 0.06)
-        p.setPen(Qt.NoPen)
-        p.setBrush(grad)
-        p.drawRoundedRect(QRectF(m, m, size - 2 * m, size - 2 * m), size * 0.24, size * 0.24)
-        p.setPen(QColor("#FFFFFF"))
-        f = QFont("Microsoft YaHei UI")
-        f.setBold(True)
-        f.setPixelSize(max(8, int(size * 0.56)))
-        p.setFont(f)
-        p.drawText(QRectF(0, 0, size, size), Qt.AlignCenter, "译")
+        m = max(0.5, size * 0.04)
+        draw_quickgloss_logo(p, QRectF(m, m, size - 2 * m, size - 2 * m), circle=False)
         p.end()
         icon.addPixmap(pm)
     return icon
@@ -90,7 +82,7 @@ class TranslatorApp(QObject):
             offset_y=int(self.cfg.get("float_offset_y", 16)),
         )
         self.floating.clicked.connect(self._on_floating_clicked)
-        self.floating.setToolTip(tr("点击翻译选中文本", "Click to translate selected text"))
+        self.floating.setToolTip(tr("QuickGloss · 点击翻译选中文本", "QuickGloss · Click to translate selected text"))
 
         self.monitor = SelectionMonitor(delay_ms=int(self.cfg.get("delay_ms", 300)))
         self.monitor.sigGesture.connect(self._on_gesture)
@@ -151,6 +143,12 @@ class TranslatorApp(QObject):
         self.act_settings.triggered.connect(self.open_settings)
         self.act_screenshot = menu.addAction("截图翻译")
         self.act_screenshot.triggered.connect(self._start_screenshot_capture)
+        self.history_menu = QMenu(tr("翻译历史", "Translation history"), menu)
+        self.history_menu.setWindowFlags(
+            self.history_menu.windowFlags() | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint
+        )
+        self.history_menu.setAttribute(Qt.WA_TranslucentBackground, True)
+        menu.addMenu(self.history_menu)
         self.act_pause = menu.addAction("暂停划词监控")
         self.act_pause.setCheckable(True)
         self.act_pause.toggled.connect(self._on_pause_toggled)
@@ -167,7 +165,13 @@ class TranslatorApp(QObject):
     def _refresh_menu_theme(self):
         try:
             self._refresh_tray_texts()
-            self.menu.setStyleSheet(menu_qss(current_palette()))
+            qss = menu_qss(current_palette())
+            self.menu.setStyleSheet(qss)
+            try:
+                self.history_menu.setStyleSheet(qss)
+            except Exception:
+                pass
+            self._populate_history_menu()
         except Exception:
             pass
 
@@ -177,7 +181,51 @@ class TranslatorApp(QObject):
             self.act_screenshot.setText(tr("截图翻译", "Screenshot translation"))
             self.act_pause.setText(tr("暂停划词监控", "Pause selection monitoring"))
             self.act_quit.setText(tr("退出", "Quit"))
+            self.history_menu.setTitle(tr("翻译历史", "Translation history"))
             self.tray.setToolTip(tr("划词翻译 · 划词与截图翻译", "QuickGloss · selection & screenshot translator"))
+        except Exception:
+            pass
+
+    def _populate_history_menu(self):
+        try:
+            self.history_menu.clear()
+            entries = history_mod.load_history()
+            if not entries:
+                empty = self.history_menu.addAction(tr("暂无历史记录", "No history yet"))
+                empty.setEnabled(False)
+                return
+            for entry in entries[:10]:
+                preview = (entry.get("translation") or entry.get("source") or "").replace("\n", " ").strip()
+                if len(preview) > 26:
+                    preview = preview[:26] + "…"
+                try:
+                    stamp = time.strftime("%m-%d %H:%M", time.localtime(float(entry.get("time", 0))))
+                except Exception:
+                    stamp = ""
+                tag = tr("图", "IMG") if entry.get("kind") == "screenshot" else tr("文", "TXT")
+                label = f"{stamp} [{tag}] {preview}".strip()
+                act = self.history_menu.addAction(label)
+                act.triggered.connect(lambda checked=False, e=entry: self._show_history_entry(e))
+            self.history_menu.addSeparator()
+            act_clear = self.history_menu.addAction(tr("清空历史记录", "Clear history"))
+            act_clear.triggered.connect(self._clear_history)
+        except Exception:
+            pass
+
+    def _clear_history(self):
+        try:
+            history_mod.clear_history()
+        except Exception:
+            pass
+
+    def _show_history_entry(self, entry: dict):
+        try:
+            win = self._create_result_window()
+            header = entry.get("header") or tr("翻译历史", "Translation history")
+            win.set_header(header)
+            win.finish_streaming(entry.get("translation", ""))
+            pos = QCursor.pos()
+            win.show_near(pos.x(), pos.y())
         except Exception:
             pass
 
@@ -227,7 +275,7 @@ class TranslatorApp(QObject):
             except Exception:
                 pass
         try:
-            self.floating.setToolTip(tr("点击翻译选中文本", "Click to translate selected text"))
+            self.floating.setToolTip(tr("QuickGloss · 点击翻译选中文本", "QuickGloss · Click to translate selected text"))
         except Exception:
             pass
         self._refresh_menu_theme()
@@ -453,6 +501,7 @@ class TranslatorApp(QObject):
         header = f"{script_label(detected)} → {target_label(effective_target)}"
         dlog('start translate', header, 'len=', len(text))
         win.set_header(header)
+        win.set_retranslate(lambda: self._really_translate(text, ax, ay, reuse=win))
         win.show_loading()
         if reuse is None:
             win.show_near(ax, ay)
@@ -462,6 +511,7 @@ class TranslatorApp(QObject):
             fallback,
             cfg.get("style_mode", "auto"),
             cfg.get("extra_prompt", ""),
+            cfg.get("glossary", ""),
         )
         self._cancel_current()
         self._req_counter += 1
@@ -469,7 +519,7 @@ class TranslatorApp(QObject):
         cancel = threading.Event()
         self._active = {
             "id": req_id, "cancel": cancel, "win": win, "kind": "text",
-            "text": text, "anchor": (ax, ay),
+            "text": text, "anchor": (ax, ay), "header": header,
         }
         threading.Thread(
             target=self._worker_run, args=(req_id, cfg, messages, cancel), daemon=True
@@ -502,9 +552,11 @@ class TranslatorApp(QObject):
             fallback,
             cfg.get("style_mode", "auto"),
             cfg.get("extra_prompt", ""),
+            glossary=cfg.get("glossary", ""),
             protocol=(cfg.get("api_protocol") or "openai"),
         )
         win.set_header(header)
+        win.set_retranslate(lambda: self._really_translate_screenshot(png_b64, ax, ay, reuse=win))
         win.show_loading(tr("正在识别并翻译", "Recognizing and translating"))
         if reuse is None:
             win.show_near(ax, ay)
@@ -514,7 +566,7 @@ class TranslatorApp(QObject):
         cancel = threading.Event()
         self._active = {
             "id": req_id, "cancel": cancel, "win": win, "kind": "screenshot",
-            "b64": png_b64, "text": "", "anchor": (ax, ay),
+            "b64": png_b64, "text": "", "anchor": (ax, ay), "header": header,
         }
         threading.Thread(
             target=self._worker_run, args=(req_id, cfg, messages, cancel), daemon=True
@@ -553,6 +605,16 @@ class TranslatorApp(QObject):
         win = act["win"]
         if win is not None and not win._closed:
             win.finish_streaming(full, retry_cb=lambda: self._retry(act))
+        if self.cfg.get("history_enabled", True) and (full or "").strip():
+            try:
+                history_mod.add_entry(
+                    act.get("kind", "text"),
+                    act.get("text", ""),
+                    full,
+                    act.get("header", ""),
+                )
+            except Exception:
+                pass
 
     def _on_fail(self, req_id: int, msg: str):
         dlog('_on_fail', req_id, msg)

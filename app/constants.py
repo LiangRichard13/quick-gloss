@@ -58,6 +58,8 @@ DEFAULT_CONFIG = {
     "model": "deepseek-flash",
     "vlm_model": "",
     "screenshot_hotkey": "Ctrl+Alt+S",
+    "glossary": "",
+    "history_enabled": True,
     "target_lang": "简体中文",
     "style_mode": "auto",
     "extra_prompt": "",

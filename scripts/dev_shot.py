@@ -47,6 +47,7 @@ $$\\mathrm{Attention}(Q,K,V)=\\mathrm{softmax}\\!\\left(\\frac{QK^{\\top}}{\\sqr
 
 rw = ResultWindow(font_key="medium")
 rw.set_header("英文 → 简体中文")
+rw.set_retranslate(lambda: None)
 rw.show_loading()
 rw.show_near(60, 40)
 
