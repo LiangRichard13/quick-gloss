@@ -16,7 +16,7 @@
   <a href="README.zh-CN.md"><img alt="中文说明" src="https://img.shields.io/badge/lang-简体中文-6B7280"></a>
 </p>
 
-QuickGloss lives in the Windows system tray and watches for text selections in any application — browsers, PDF readers, Office, WeChat, terminals, IDEs. Highlight a word, a sentence, or a paragraph, and QuickGloss sends it to any OpenAI-compatible (`/chat/completions`) or Anthropic-compatible (`/v1/messages`) model — DeepSeek, Zhipu GLM (including its Anthropic endpoint), Anthropic Claude, OpenAI, Qwen, or your own gateway — and renders a streamed translation in a sleek popup next to your cursor. Mathematical formulas are rendered with a bundled offline KaTeX, so papers and technical documents keep their equations intact. Press `Ctrl+Alt+S` (or choose **截图翻译** in the tray menu), drag over any screen region, and QuickGloss sends the PNG to a vision-capable model (VLM) to recognize and translate the text inside the image into your target language.
+QuickGloss lives in the Windows system tray and watches for text selections in any application — browsers, PDF readers, Office, WeChat, terminals, IDEs. Highlight a word, a sentence, or a paragraph, and QuickGloss sends it to any OpenAI-compatible (`/chat/completions`) or Anthropic-compatible (`/v1/messages`) model — DeepSeek, Zhipu GLM (including its Anthropic endpoint), Anthropic Claude, OpenAI, Qwen, or your own gateway — and renders a streamed translation in a sleek popup next to your cursor. For long webpages or documents, long text is automatically split into chunks and translated sequentially into one merged result card; you can also copy a whole page/document (`Ctrl+A/C`) and press `Ctrl+Alt+V` (or tray → **Translate clipboard**) to translate the clipboard directly. Mathematical formulas are rendered with a bundled offline KaTeX, so papers and technical documents keep their equations intact. Press `Ctrl+Alt+S` (or choose **截图翻译** in the tray menu), drag over any screen region, and QuickGloss sends the PNG to a vision-capable model (VLM) to recognize and translate the text inside the image into your target language.
 
 ## Screenshots
 
@@ -42,11 +42,12 @@ QuickGloss lives in the Windows system tray and watches for text selections in a
 - **Streaming output** with live incremental rendering in the result card.
 - **Language direction**: local Unicode-script detection (CJK, kana, Hangul, Cyrillic, Arabic, Latin) decides the direction. If the selection is already in the target language, QuickGloss automatically translates into the fallback language (Chinese → English, otherwise → Simplified Chinese).
 - **Context-aware tone**: the system prompt asks the model to classify the register (academic paper, technical documentation, legal text, news, casual conversation) and match it. For academic papers this means precise, formal prose with field-standard terminology, and no additions or omissions.
-- **Style override & extra instructions**: optionally force academic, technical or casual style and add custom requirements such as “keep author names in English” or “use this glossary”.
+- **Style override & extra instructions**: optionally force academic, technical or casual style and add custom requirements such as “keep author names in English” or “keep the tone formal”.
 - **Output rules**: translation only (no commentary), Markdown structure preserved, LaTeX formulas kept intact, proper nouns / abbreviations / URLs / code identifiers untouched.
-- **Glossary**: add term pairs in Settings → Translation → **Glossary**, one per line (`source=target`). The glossary is injected into the system prompt and strictly enforced for both text translation and screenshot (VLM) translation.
-- **Retranslate**: the result card header includes a refresh button that re-requests the same text/screenshot (hidden for history replay cards).
-- **Translation history**: the most recent 50 translations are stored in `%APPDATA%\WordTranslator\history.json` when **Save history** is enabled (on by default). Tray → **Translation history** lists the 10 newest — click an entry to reopen its result card (render/copy/pin); **Clear history** removes everything.
+- **Long-document chunked translation**: text longer than 1,800 characters (a long selection from a webpage/PDF or copied document text) is automatically split at paragraph/sentence boundaries, translated chunk by chunk sequentially, and streamed into a single merged result card. The header shows progress (e.g. `· 1/4`). The max-character confirmation still applies above your configured limit (default 5,000).
+- **Translate clipboard**: tray menu **Translate clipboard** or global hotkey `Ctrl+Alt+V` (configurable; clear to disable) translates the current clipboard text directly — copy an entire webpage or document with `Ctrl+A/C` and translate without selecting. The clipboard itself is not modified.
+- **Source / translation toggle**: the result card header has a document button that flips between the translation and the original source text (hidden for screenshot translations), handy for comparing long passages.
+- **Retranslate**: the result card header includes a refresh button that re-requests the same text/screenshot.
 - **Connection test**: verify Base URL, API key and model from the Settings window with one click.
 - **Resilience**: if a provider rejects the `temperature` parameter, the request is retried without it automatically. If a streaming response carries no visible text (some gateways or thinking models), QuickGloss falls back to a single non-streaming request; if the model still returns only reasoning content or an empty answer, a precise message is shown with a Retry button. Non-standard HTTP 200 error bodies (e.g. `{"code":500,"msg":"404 NOT_FOUND"}`) are surfaced with the real server message instead of a generic empty-content error.
 
@@ -74,7 +75,7 @@ QuickGloss lives in the Windows system tray and watches for text selections in a
 - **States**: loading animation, streaming, error with **Retry**, missing-configuration prompt with **Open Settings**, oversized-text confirmation, and empty-response handling.
 
 ### Tray & desktop integration
-- System tray icon: left-click or double-click opens Settings; the right-click menu offers **Settings**, **Screenshot translation**, **Translation history ▸**, **Pause selection monitoring** and **Quit**.
+- System tray icon: left-click or double-click opens Settings; the right-click menu offers **Settings**, **Screenshot translation**, **Translate clipboard**, **Pause selection monitoring** and **Quit**.
 - **QuickGloss brand mark**: app icon, tray icon and floating button share the blue-violet gradient logo with a white **Q** and a gloss sparkle; the floating button keeps its configurable diameter and cursor offsets.
 - Single-instance application: launching a second copy brings up the Settings window of the running instance.
 - Optional **launch at login** (writes `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`).
@@ -95,7 +96,8 @@ Prebuilt portable builds are published on [GitHub Releases](https://github.com/L
 
 | Release | Asset | Notes |
 | --- | --- | --- |
-| v1.4.0 | `QuickGloss-v1.4.0-win64-portable.zip` | Glossary enforcement (text + screenshot VLM), translation history tray submenu (store last 50, replay/clear, save switch), result-card Retranslate button, QuickGloss Q+sparkle logo & floating button, combo text clipping fix (`结果窗字号`) |
+| v1.5.0 | `QuickGloss-v1.5.0-win64-portable.zip` | Long-document auto-chunked translation with progress, Translate clipboard (tray + `Ctrl+Alt+V`), source/translation toggle in result card, Retranslate button, QuickGloss Q+sparkle brand logo; removed glossary & history |
+| v1.4.0 | `QuickGloss-v1.4.0-win64-portable.zip` | QuickGloss Q+sparkle logo & floating button, result-card Retranslate button, combo text clipping fix (`结果窗字号`); (glossary/history added then removed in v1.5.0) |
 | v1.3.1 | `QuickGloss-v1.3.1-win64-portable.zip` | UI polish: English settings window width now adapts to content (no right-side clipping), button renders `Save & apply` correctly, compact layout fits without scrolling, accent section bars / header divider / gradient primary button / refined input & hover styles |
 | v1.3.0 | `QuickGloss-v1.3.0-win64-portable.zip` | Theme switch (header button + Follow system/Light/Dark) and instant bilingual UI (中文 / English) across settings, tray, result card and messages |
 | v1.2.0 | `QuickGloss-v1.2.0-win64-portable.zip` | Screenshot translation (VLM): tray menu + `Ctrl+Alt+S` full-screen region capture, optional dedicated VLM model, PNG ≤ 2000 px, reuses the result card; refreshed 2026 provider model presets |
@@ -136,9 +138,9 @@ The output is `dist\WordTranslator\WordTranslator.exe`. Distribute the **whole `
 | Translation | Target language | Default `简体中文`; pick from the list or type any language |
 | Translation | Context mode | Auto-detect register / Force academic paper / Force technical docs / Force casual speech |
 | Translation | Extra instructions | Appended to the system prompt (e.g. naming conventions, style notes) |
-| Translation | Glossary | Optional term pairs, one per line: `source=target`; enforced in text and screenshot (VLM) prompts (`glossary`) |
 | Trigger | Trigger mode | Show floating button after selection / Auto-translate after selection |
 | Trigger | Hotkey | Global hotkey (default `Ctrl+Alt+T`); must include a modifier, captured with a key-sequence field |
+| Trigger | Clipboard hotkey | Global hotkey to translate current clipboard text (default `Ctrl+Alt+V`; leave empty to disable; must differ from other hotkeys) |
 | Trigger | Min characters | Selections shorter than this are ignored (default 2) |
 | Trigger | Trigger delay | Quiet period after mouse release before a gesture fires (default 300 ms) |
 | Trigger | Max characters | Selections above this limit ask for confirmation (default 5,000) |
@@ -148,7 +150,6 @@ The output is `dist\WordTranslator\WordTranslator.exe`. Distribute the **whole `
 | Appearance & startup | Language | `中文` / `English` (`ui_language`); switches all panels immediately, saved immediately |
 | Appearance & startup | Result font size | Small / Medium / Large |
 | Appearance & startup | Floating button size / offsets | Diameter 24–72 px (`float_size`) and X/Y offset from the cursor (`float_offset_x`, `float_offset_y`); positive = right/down, negative = left/up |
-| Appearance & startup | Save history | Stores the last 50 translations in `history.json` (default on; `history_enabled`) |
 | Appearance & startup | Launch at login | Adds or removes the HKCU Run entry |
 
 ### Configuration file
@@ -165,8 +166,7 @@ The output is `dist\WordTranslator\WordTranslator.exe`. Distribute the **whole `
   "model": "deepseek-flash",
   "vlm_model": "",
   "screenshot_hotkey": "Ctrl+Alt+S",
-  "glossary": "",
-  "history_enabled": true,
+  "clipboard_hotkey": "Ctrl+Alt+V",
   "target_lang": "简体中文",
   "style_mode": "auto",
   "extra_prompt": "",
@@ -183,7 +183,7 @@ The output is `dist\WordTranslator\WordTranslator.exe`. Distribute the **whole `
 }
 ```
 
-> **Security note**: the API key is stored in plain text. This is intended for personal use on your own machine; protect the file accordingly. Translation history (recent 50) is also stored in plain text at `%APPDATA%\WordTranslator\history.json`; turn off **Save history** or use **Clear history** in the tray menu to remove it.
+> **Security note**: the API key is stored in plain text. This is intended for personal use on your own machine; protect the file accordingly. QuickGloss does not keep translation history on disk.
 
 ### Provider presets
 
@@ -222,14 +222,13 @@ app/
   selection.py           Global mouse gesture detection (drag / double / triple), hotkey listener, own-window registry
   theme.py               Light/dark palettes, QSS styles, card shadow painting
   widgets.py             Custom switch toggle and combo box with painted chevron
-  floating_button.py     Focus-less floating “译” button
-  result_window.py       Result card window (QWebEngineView rendering, copy/pin/close, auto-sizing)
+  floating_button.py     Focus-less floating QuickGloss button (brand mark, configurable size/offsets)
+  result_window.py       Result card window (QWebEngineView rendering, source toggle, retranslate, copy/pin/close, auto-sizing)
   settings_window.py     Settings window
   controller.py          Main controller: tray, clipboard capture, translation flow, window lifecycle
   debug_log.py           Opt-in event trace controlled by WT_DEBUG_LOG
   i18n.py                Lightweight UI localisation (中文 / English) and label helpers
   brand.py               QuickGloss brand mark painting (gradient + Q + gloss sparkle)
-  history.py             Translation history storage (history.json, last 50 entries)
   web/
     result.html/css/js   Result page: markdown + math renderer, theme bridge
     katex/               Offline KaTeX 0.16.11 (js, css, woff2 fonts)

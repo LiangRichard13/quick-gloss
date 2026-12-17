@@ -34,6 +34,7 @@ ICON_PIN = "\uE718"
 ICON_UNPIN = "\uE77A"
 ICON_CLOSE = "\uE8BB"
 ICON_RETRY = "\uE72C"
+ICON_SOURCE = "\uE8A5"
 
 _OUTER_L, _OUTER_T, _OUTER_R, _OUTER_B = 14, 10, 14, 16
 _HEADER_H = 38
@@ -76,6 +77,8 @@ class ResultWindow(QWidget):
         self.pinned = False
         self._raw = ""
         self._pending_text = ""
+        self._source_text = ""
+        self._show_source = False
         self._stream_active = False
         self._ready = False
         self._closed = False
@@ -121,6 +124,9 @@ class ResultWindow(QWidget):
         hl.addWidget(self._lang_label)
         hl.addStretch(1)
 
+        self._source_btn = self._make_btn(ICON_SOURCE, tr("显示原文", "Show original"))
+        self._source_btn.clicked.connect(self._toggle_source)
+        self._source_btn.hide()
         self._retranslate_cb = None
         self._retry_btn = self._make_btn(ICON_RETRY, tr("重新翻译", "Retranslate"))
         self._retry_btn.clicked.connect(self._on_retranslate)
@@ -133,6 +139,7 @@ class ResultWindow(QWidget):
         self._copy_btn.clicked.connect(self._on_copy)
         self._pin_btn.clicked.connect(self._toggle_pin)
         self._close_btn.clicked.connect(self.close)
+        hl.addWidget(self._source_btn)
         hl.addWidget(self._retry_btn)
         hl.addWidget(self._copy_btn)
         hl.addWidget(self._pin_btn)
@@ -241,6 +248,8 @@ class ResultWindow(QWidget):
         self._stream_active = False
         self._dots = 1
         self._loading = True
+        self._show_source = False
+        self._update_source_button()
         self._show_overlay(self._loading_text + "…", None, None, kind="normal")
         self._resize_keep_anchor(CODE_LOADING_H)
         self._dots_timer.start()
@@ -346,8 +355,8 @@ class ResultWindow(QWidget):
             self.show_error(tr("翻译结果页面加载失败。", "Failed to load the translation result page."))
             return
         self._apply_page_theme()
-        if self._pending_text:
-            self._render_now(follow=self._stream_active)
+        if self._pending_text or self._source_text:
+            self._render_now(follow=self._stream_active and not self._show_source)
 
     def _apply_page_theme(self):
         t = page_theme(self.palette_, self._font_key)
@@ -365,12 +374,13 @@ class ResultWindow(QWidget):
             pass
 
     def _flush_render(self):
-        if self._closed or not self._ready or not self._pending_text:
+        if self._closed or not self._ready or (not self._pending_text and not self._source_text):
             return
-        self._render_now(follow=self._stream_active)
+        self._render_now(follow=self._stream_active and not self._show_source)
 
     def _render_now(self, follow: bool):
-        self._js(f"window.setMarkdown && window.setMarkdown({json.dumps(self._pending_text)}, {json.dumps(bool(follow))})")
+        text = self._source_text if (self._show_source and self._source_text) else self._pending_text
+        self._js(f"window.setMarkdown && window.setMarkdown({json.dumps(text)}, {json.dumps(bool(follow))})")
         self._height_timer.start()
 
     def _query_height(self):
@@ -436,6 +446,33 @@ class ResultWindow(QWidget):
             self._apply_page_theme()
         self.update()
 
+    def set_source_text(self, text: str):
+        self._source_text = text or ""
+        self._show_source = False
+        self._update_source_button()
+
+    def _update_source_button(self):
+        if self._closed:
+            return
+        has_source = bool((self._source_text or "").strip())
+        self._source_btn.setVisible(has_source)
+        self._source_btn.setProperty("active", "true" if (has_source and self._show_source) else "false")
+        self._source_btn.setToolTip(
+            tr("显示译文", "Show translation") if self._show_source else tr("显示原文", "Show original")
+        )
+        self._source_btn.style().unpolish(self._source_btn)
+        self._source_btn.style().polish(self._source_btn)
+        self._source_btn.update()
+
+    def _toggle_source(self):
+        if not (self._source_text or "").strip():
+            return
+        self._show_source = not self._show_source
+        self._update_source_button()
+        if self._ready:
+            self._render_now(follow=False)
+            self._js("window.scrollTo(0, 0)")
+
     def set_retranslate(self, cb):
         self._retranslate_cb = cb
         self._retry_btn.setVisible(cb is not None)
@@ -452,6 +489,7 @@ class ResultWindow(QWidget):
         if self._closed:
             return
         self._retry_btn.setToolTip(tr("重新翻译", "Retranslate"))
+        self._update_source_button()
         self._copy_btn.setToolTip(tr("复制译文", "Copy translation"))
         self._pin_btn.setToolTip(
             tr("取消固定", "Unpin") if self.pinned

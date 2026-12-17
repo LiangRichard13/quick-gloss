@@ -157,6 +157,7 @@ class SelectionMonitor(QObject):
     sigPress = pyqtSignal(int, int, str, bool)
     sigHotkey = pyqtSignal()
     sigScreenshotHotkey = pyqtSignal()
+    sigClipboardHotkey = pyqtSignal()
     sigHotkeyError = pyqtSignal(str)
 
     DRAG_THRESHOLD = 8  # 像素
@@ -170,6 +171,7 @@ class SelectionMonitor(QObject):
         self._hotkey_listener = None
         self._hotkey_seq = None
         self._shot_hotkey_seq = None
+        self._clip_hotkey_seq = None
         self._paused = False
 
         # 鼠标状态（仅监听线程访问）
@@ -194,11 +196,13 @@ class SelectionMonitor(QObject):
             return 0.5
 
     # ---------- 生命周期 ----------
-    def start(self, hotkey_seq: str = None, shot_hotkey_seq: str = None):
+    def start(self, hotkey_seq: str = None, shot_hotkey_seq: str = None, clip_hotkey_seq: str = None):
         if hotkey_seq is not None:
             self._hotkey_seq = hotkey_seq
         if shot_hotkey_seq is not None:
             self._shot_hotkey_seq = shot_hotkey_seq
+        if clip_hotkey_seq is not None:
+            self._clip_hotkey_seq = clip_hotkey_seq
         self._paused = False
         self._start_mouse()
         self._start_hotkey()
@@ -212,6 +216,10 @@ class SelectionMonitor(QObject):
 
     def set_screenshot_hotkey(self, seq: str):
         self._shot_hotkey_seq = seq
+        self._restart_hotkey()
+
+    def set_clipboard_hotkey(self, seq: str):
+        self._clip_hotkey_seq = seq
         self._restart_hotkey()
 
     def _restart_hotkey(self):
@@ -399,6 +407,12 @@ class SelectionMonitor(QObject):
                 mapping[spec2] = self._on_shot_hotkey
             elif not spec2:
                 invalid.append(self._shot_hotkey_seq)
+        if self._clip_hotkey_seq:
+            spec3 = qt_to_pynput_hotkey(self._clip_hotkey_seq)
+            if spec3 and spec3 not in mapping:
+                mapping[spec3] = self._on_clipboard_hotkey
+            elif not spec3:
+                invalid.append(self._clip_hotkey_seq)
         for bad in invalid:
             self.sigHotkeyError.emit(tr(f"快捷键格式无效：{bad}", f"Invalid hotkey: {bad}"))
         if not mapping:
@@ -428,3 +442,6 @@ class SelectionMonitor(QObject):
 
     def _on_shot_hotkey(self):
         self.sigScreenshotHotkey.emit()
+
+    def _on_clipboard_hotkey(self):
+        self.sigClipboardHotkey.emit()

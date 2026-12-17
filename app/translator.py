@@ -3,7 +3,7 @@
 
 import re
 
-from .constants import LANG_SCRIPT, SCRIPT_LABELS  # noqa: F401  (SCRIPT_LABELS 供外部导入)
+from .constants import LANG_SCRIPT, SCRIPT_LABELS, TEXT_CHUNK_CHARS  # noqa: F401
 from .debug_log import dlog
 from .errors import EmptyResponseError, ProviderAPIError
 from .i18n import tr
@@ -82,29 +82,59 @@ def decide_direction(text: str, target: str):
     return effective, fallback, detected
 
 
-def build_messages(
-    text: str,
-    target: str,
-    fallback: str,
-    style_mode: str = "auto",
-    extra_prompt: str = "",
-    glossary: str = "",
-) -> list:
+def build_messages(text: str, target: str, fallback: str, style_mode: str = "auto", extra_prompt: str = "") -> list:
     sys_prompt = _SYSTEM_PROMPT.format(target=target, fallback=fallback)
     style_extra = _STYLE_EXTRA.get(style_mode)
     if style_extra:
         sys_prompt += "\n" + style_extra
     if extra_prompt and extra_prompt.strip():
         sys_prompt += "\n用户附加要求（优先遵守，但不得违背输出格式约定）：" + extra_prompt.strip()
-    if glossary and glossary.strip():
-        sys_prompt += (
-            "\n术语表（必须严格遵循以下术语译法，每行一条 原词=译文；即使与常规译法不同也以此为准）：\n"
-            + glossary.strip()
-        )
     return [
         {"role": "system", "content": sys_prompt},
         {"role": "user", "content": text},
     ]
+
+
+def split_text_chunks(text: str, chunk_size: int = TEXT_CHUNK_CHARS) -> list:
+    """把长文本按空行段落/句子边界拆成每段不超过 chunk_size 字符的列表。"""
+    text = (text or "").strip()
+    if not text:
+        return []
+    if len(text) <= chunk_size:
+        return [text]
+    chunks = []
+    paras = re.split(r"\n{2,}", text)
+    current = ""
+    for para in paras:
+        para = para.strip("\n")
+        if not para:
+            continue
+        candidate = para if not current else current + "\n\n" + para
+        if len(candidate) <= chunk_size:
+            current = candidate
+            continue
+        if current:
+            chunks.append(current)
+            current = ""
+        rest = para
+        while len(rest) > chunk_size:
+            window = rest[:chunk_size]
+            cut = -1
+            for sep in ("\n", "。", "！", "？", "!", "?", "；", ";", ". "):
+                idx = window.rfind(sep)
+                if idx >= int(chunk_size * 0.5):
+                    cut = max(cut, idx + len(sep))
+            if cut <= 0:
+                cut = chunk_size
+            piece = rest[:cut].strip()
+            if piece:
+                chunks.append(piece)
+            rest = rest[cut:].lstrip()
+        if rest.strip():
+            current = rest.strip()
+    if current:
+        chunks.append(current)
+    return chunks or [text]
 
 
 def _is_temperature_error(exc: Exception) -> bool:
@@ -328,7 +358,6 @@ def build_screenshot_messages(
     fallback: str,
     style_mode: str = "auto",
     extra_prompt: str = "",
-    glossary: str = "",
     protocol: str = "openai",
 ) -> list:
     """构造截图翻译（VLM）消息：系统提示词 + 图片内容块。"""
@@ -338,11 +367,6 @@ def build_screenshot_messages(
         sys_prompt += "\n" + style_extra
     if extra_prompt and extra_prompt.strip():
         sys_prompt += "\n用户附加要求（优先遵守，但不得违背输出格式约定）：" + extra_prompt.strip()
-    if glossary and glossary.strip():
-        sys_prompt += (
-            "\n术语表（必须严格遵循以下术语译法，每行一条 原词=译文）：\n"
-            + glossary.strip()
-        )
     instruction = "请识别并翻译这张图片中的文字。"
     if (protocol or "openai") == "anthropic":
         user_content = [

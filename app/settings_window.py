@@ -219,11 +219,11 @@ class SettingsWindow(QWidget):
         self.extra_edit = QPlainTextEdit()
         self.extra_edit.setPlaceholderText(
             tr(
-                "可选。例如：人名保留英文；术语统一按某某译法…",
-                "Optional. e.g. keep names in English; use this glossary…",
+                "可选。例如：人名保留英文；语气正式简洁…",
+                "Optional. e.g. keep names in English; keep the tone formal…",
             )
         )
-        self.extra_edit.setFixedHeight(42)
+        self.extra_edit.setFixedHeight(50)
         self.extra_edit.setTabChangesFocus(True)
         row2 = QHBoxLayout()
         row2.setSpacing(8)
@@ -233,24 +233,6 @@ class SettingsWindow(QWidget):
         row2.addWidget(extra_lbl, 0, Qt.AlignTop)
         row2.addWidget(self.extra_edit, 1)
         lay.addLayout(row2)
-
-        gloss_lbl = self._field(tr("术语表", "Glossary"), self._pair_w)
-        gloss_lbl.setAlignment(Qt.AlignLeft | Qt.AlignTop)
-        gloss_lbl.setContentsMargins(0, 7, 0, 0)
-        self.glossary_edit = QPlainTextEdit()
-        self.glossary_edit.setPlaceholderText(
-            tr(
-                "可选。每行一条：原文=译文（普通翻译与截图翻译均生效）",
-                "Optional. One per line: source=target (applies to text & screenshot translation)",
-            )
-        )
-        self.glossary_edit.setFixedHeight(40)
-        self.glossary_edit.setTabChangesFocus(True)
-        gloss_row = QHBoxLayout()
-        gloss_row.setSpacing(8)
-        gloss_row.addWidget(gloss_lbl, 0, Qt.AlignTop)
-        gloss_row.addWidget(self.glossary_edit, 1)
-        lay.addLayout(gloss_row)
         bl.addWidget(box)
 
         # ---- 划词与触发 ----
@@ -271,6 +253,19 @@ class SettingsWindow(QWidget):
         row.addSpacing(2)
         row.addWidget(self.hotkey_edit, 1)
         lay.addLayout(row)
+
+        clip_row = QHBoxLayout()
+        clip_row.setSpacing(8)
+        clip_row.addWidget(self._field(tr("剪贴板翻译", "Clipboard hotkey")))
+        self.clip_hotkey_edit = QKeySequenceEdit()
+        self.clip_hotkey_edit.setToolTip(
+            tr(
+                "复制网页/文档文本后按下即可直接翻译剪贴板内容；留空则仅通过托盘菜单触发",
+                "After copying text from a webpage/document, press to translate the clipboard; leave empty to use only the tray menu",
+            )
+        )
+        clip_row.addWidget(self.clip_hotkey_edit, 1)
+        lay.addLayout(clip_row)
 
         self.min_chars_spin = self._spin(1, 100, 2)
         self.delay_spin = self._spin(0, 2000, 300, step=50, suffix=" ms")
@@ -338,15 +333,11 @@ class SettingsWindow(QWidget):
             self.font_combo.addItem(font_size_label(code), code)
         self.font_combo.setFixedWidth(96 if self._wide else 80)
         self.autostart_switch = SwitchButton()
-        self.history_switch = SwitchButton()
         row = QHBoxLayout()
         row.setSpacing(8)
         row.addWidget(self._field_auto(tr("结果窗字号", "Result font size")))
         row.addWidget(self.font_combo)
         row.addStretch(1)
-        row.addWidget(self._field_auto(tr("保存翻译历史", "Save history")))
-        row.addWidget(self.history_switch)
-        row.addSpacing(12)
         row.addWidget(self._field_auto(tr("开机自启", "Launch at login")))
         row.addWidget(self.autostart_switch)
         lay.addLayout(row)
@@ -467,7 +458,6 @@ class SettingsWindow(QWidget):
         p = self._palette
         self.setStyleSheet(settings_qss(p))
         self.autostart_switch.set_colors(p["accent"], p["input_border"])
-        self.history_switch.set_colors(p["accent"], p["input_border"])
         for cb in self._combos:
             cb.set_chevron_color(p["subtext"])
         self._refresh_header_buttons()
@@ -555,11 +545,11 @@ class SettingsWindow(QWidget):
             idx = self.style_combo.findData(cfg.get("style_mode", "auto"))
             self.style_combo.setCurrentIndex(max(0, idx))
             self.extra_edit.setPlainText(cfg.get("extra_prompt", ""))
-            self.glossary_edit.setPlainText(cfg.get("glossary", ""))
             idx = self.trigger_combo.findData(cfg.get("trigger_mode", "button"))
             self.trigger_combo.setCurrentIndex(max(0, idx))
             self.hotkey_edit.setKeySequence(QKeySequence(cfg.get("hotkey", "Ctrl+Alt+T")))
             self.shot_hotkey_edit.setKeySequence(QKeySequence(cfg.get("screenshot_hotkey", "Ctrl+Alt+S")))
+            self.clip_hotkey_edit.setKeySequence(QKeySequence(cfg.get("clipboard_hotkey", "Ctrl+Alt+V")))
             self.vlm_model_edit.setText(cfg.get("vlm_model", ""))
             self.min_chars_spin.setValue(int(cfg.get("min_chars", 2)))
             self.delay_spin.setValue(int(cfg.get("delay_ms", 300)))
@@ -567,7 +557,6 @@ class SettingsWindow(QWidget):
             fidx = self.font_combo.findData(cfg.get("font_size", "medium"))
             self.font_combo.setCurrentIndex(max(0, fidx))
             self.autostart_switch.setChecked(bool(cfg.get("autostart", False)))
-            self.history_switch.setChecked(bool(cfg.get("history_enabled", True)))
             self.float_size_spin.setValue(int(cfg.get("float_size", 38)))
             self.float_ox_spin.setValue(int(cfg.get("float_offset_x", 14)))
             self.float_oy_spin.setValue(int(cfg.get("float_offset_y", 16)))
@@ -591,12 +580,13 @@ class SettingsWindow(QWidget):
         cfg["target_lang"] = self.target_combo.currentText().strip() or "简体中文"
         cfg["style_mode"] = self.style_combo.currentData() or "auto"
         cfg["extra_prompt"] = self.extra_edit.toPlainText().strip()
-        cfg["glossary"] = self.glossary_edit.toPlainText().strip()
         cfg["trigger_mode"] = self.trigger_combo.currentData() or "button"
         full = self.hotkey_edit.keySequence().toString()
         cfg["hotkey"] = full.split(",")[0].strip()
         full_shot = self.shot_hotkey_edit.keySequence().toString()
         cfg["screenshot_hotkey"] = full_shot.split(",")[0].strip() if full_shot.strip() else ""
+        full_clip = self.clip_hotkey_edit.keySequence().toString()
+        cfg["clipboard_hotkey"] = full_clip.split(",")[0].strip() if full_clip.strip() else ""
         cfg["vlm_model"] = self.vlm_model_edit.text().strip()
         cfg["min_chars"] = int(self.min_chars_spin.value())
         cfg["delay_ms"] = int(self.delay_spin.value())
@@ -606,7 +596,6 @@ class SettingsWindow(QWidget):
         cfg["float_offset_x"] = int(self.float_ox_spin.value())
         cfg["float_offset_y"] = int(self.float_oy_spin.value())
         cfg["autostart"] = bool(self.autostart_switch.isChecked())
-        cfg["history_enabled"] = bool(self.history_switch.isChecked())
         return cfg
 
     def _set_form_hint(self, text: str):
@@ -647,6 +636,7 @@ class SettingsWindow(QWidget):
             )
             return
         shot_seq = cfg["screenshot_hotkey"]
+        shot_spec = None
         if shot_seq:
             shot_spec = qt_to_pynput_hotkey(shot_seq)
             if shot_spec is None or not any(
@@ -662,6 +652,29 @@ class SettingsWindow(QWidget):
             if shot_spec == spec:
                 self._set_form_hint(
                     tr("截图快捷键不能与划词快捷键相同", "The screenshot hotkey must differ from the selection hotkey")
+                )
+                return
+        clip_seq = cfg["clipboard_hotkey"]
+        if clip_seq:
+            clip_spec = qt_to_pynput_hotkey(clip_seq)
+            if clip_spec is None or not any(
+                m in clip_spec for m in ("<ctrl>", "<alt>", "<shift>", "<cmd>")
+            ):
+                self._set_form_hint(
+                    tr(
+                        "剪贴板快捷键无效：留空可禁用快捷键，或使用 修饰键 + 主键（如 Ctrl+Alt+V）",
+                        "Invalid clipboard hotkey: leave empty to disable, or use a modifier + key (e.g. Ctrl+Alt+V)",
+                    )
+                )
+                return
+            if clip_spec == spec:
+                self._set_form_hint(
+                    tr("剪贴板快捷键不能与划词快捷键相同", "The clipboard hotkey must differ from the selection hotkey")
+                )
+                return
+            if shot_spec and clip_spec == shot_spec:
+                self._set_form_hint(
+                    tr("剪贴板快捷键不能与截图快捷键相同", "The clipboard hotkey must differ from the screenshot hotkey")
                 )
                 return
         self._set_form_hint("")

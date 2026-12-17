@@ -48,6 +48,9 @@ TRIGGER_MODES = [
 FONT_SIZE_CHOICES = [("small", "小"), ("medium", "中"), ("large", "大")]
 FONT_PX = {"small": 13, "medium": 15, "large": 17}
 
+# 长文自动分段翻译的每段最大字符数
+TEXT_CHUNK_CHARS = 1800
+
 DEFAULT_CONFIG = {
     "provider": "DeepSeek",
     "api_protocol": "openai",
@@ -58,8 +61,7 @@ DEFAULT_CONFIG = {
     "model": "deepseek-flash",
     "vlm_model": "",
     "screenshot_hotkey": "Ctrl+Alt+S",
-    "glossary": "",
-    "history_enabled": True,
+    "clipboard_hotkey": "Ctrl+Alt+V",
     "target_lang": "简体中文",
     "style_mode": "auto",
     "extra_prompt": "",
