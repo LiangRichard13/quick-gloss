@@ -184,22 +184,8 @@ QLineEdit:focus, QPlainTextEdit:focus, QComboBox:focus, QSpinBox:focus, QKeySequ
 QCheckBox {{
     color: {p['text']};
     font-size: 12px;
-    spacing: 6px;
     font-family: "Microsoft YaHei UI", "Segoe UI", sans-serif;
-}}
-QCheckBox::indicator {{
-    width: 15px;
-    height: 15px;
-    border: 1px solid {p['input_hover']};
-    border-radius: 4px;
-    background: {p['input_bg']};
-}}
-QCheckBox::indicator:hover {{
-    border-color: {p['accent']};
-}}
-QCheckBox::indicator:checked, QCheckBox::indicator:indeterminate {{
-    background: {p['accent']};
-    border-color: {p['accent']};
+    background: transparent;
 }}
 QComboBox::drop-down {{
     border: none;

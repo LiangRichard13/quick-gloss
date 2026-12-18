@@ -11,6 +11,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from PyQt5.QtCore import QObject, Qt, pyqtSignal
+from PyQt5.QtGui import QColor, QPainter, QPixmap
 from PyQt5.QtTest import QTest
 from PyQt5.QtWidgets import QApplication
 
@@ -347,6 +348,42 @@ def test_history_window_ui():
     wait(80)
     check(w._selected_ids == {"r1"} and "1" in w._selected_lbl.text())
     check(w._delete_sel_btn.isEnabled() and w._export_btn.isEnabled())
+    check(w._select_all_cb.checkState() == Qt.PartiallyChecked, "one selected must be partial, not checked")
+    # custom-painted checkboxes: checked = accent + white check; partial = outline + dash (not solid blue)
+    def _is_accent(c):
+        return c.blue() > 170 and c.red() < 140
+
+    img_check = w._checks["r1"].grab().toImage()
+    hc = img_check.height()
+    tc = (hc - 16) // 2
+    box_pixels = [
+        img_check.pixelColor(x, y)
+        for x in range(2, 14) for y in range(max(0, tc + 2), min(hc, tc + 14))
+    ]
+    check(sum(1 for c in box_pixels if _is_accent(c)) >= 20, "checked box should be accent filled")
+    whites = sum(1 for c in box_pixels if c.red() > 215 and c.green() > 215 and c.blue() > 215)
+    check(whites >= 4, f"checked box should draw a white checkmark, white={whites}")
+    img_part = w._select_all_cb.grab().toImage()
+    hp = img_part.height()
+    tp = (hp - 16) // 2
+    corner = img_part.pixelColor(4, tp + 5)
+    check(corner.red() > 230 and corner.green() > 230 and corner.blue() > 230,
+          f"partial select-all must keep light interior, got {corner.name()}")
+    dash_px = sum(
+        1 for x in range(4, 12) for y in range(tp + 5, tp + 11)
+        if _is_accent(img_part.pixelColor(x, y))
+    )
+    check(dash_px >= 3, f"partial select-all should draw a dash, pixels={dash_px}")
+    strip = QPixmap(330, 72)
+    strip.fill(QColor("#F3F4F6"))
+    sp = QPainter(strip)
+    sx = 12
+    for pix in (w._checks["r1"].grab(), w._select_all_cb.grab(), w._checks["r3"].grab()):
+        zoom = pix.scaled(pix.width() * 3, pix.height() * 3, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+        sp.drawPixmap(sx, 14, zoom)
+        sx += zoom.width() + 16
+    sp.end()
+    strip.save(os.path.join(OUT, "checkbox_states.png"))
     w._select_all_cb.click()
     wait(80)
     check(len(w._selected_ids) == 4 and w._select_all_cb.checkState() == Qt.Checked)

@@ -10,7 +10,6 @@ from PyQt5.QtCore import QDate, QEvent, QPoint, QRectF, QStandardPaths, Qt, pyqt
 from PyQt5.QtGui import QPainter
 from PyQt5.QtWidgets import (
     QApplication,
-    QCheckBox,
     QDateEdit,
     QDialog,
     QFileDialog,
@@ -43,6 +42,7 @@ from .i18n import (
 )
 from .selection import OwnWindows
 from .theme import current_palette, menu_qss, paint_card_shadow, settings_qss
+from .widgets import CheckBox
 
 _ICON_CLOSE = "\uE8BB"
 _OUTER = (16, 12, 16, 18)
@@ -178,7 +178,7 @@ class HistoryWindow(QWidget):
         tl = QHBoxLayout(toolbar)
         tl.setContentsMargins(18, 10, 16, 6)
         tl.setSpacing(8)
-        self._select_all_cb = QCheckBox(tr("全选", "Select all"), toolbar)
+        self._select_all_cb = CheckBox(tr("全选", "Select all"), toolbar, self._palette)
         self._select_all_cb.setTristate(True)
         self._select_all_cb.clicked.connect(self._on_select_all_clicked)
         tl.addWidget(self._select_all_cb)
@@ -276,6 +276,9 @@ class HistoryWindow(QWidget):
         self._delete_sel_btn.setText(tr("删除所选", "Delete selected"))
         self._delete_time_btn.setText(tr("按时间删除", "Delete by time"))
         self._select_all_cb.setText(tr("全选", "Select all"))
+        self._select_all_cb.set_theme_palette(self._palette)
+        for cb in self._checks.values():
+            cb.set_theme_palette(self._palette)
 
     def apply_external_appearance(self):
         self._built_lang = get_language()
@@ -365,7 +368,7 @@ class HistoryWindow(QWidget):
 
         top = QHBoxLayout()
         top.setSpacing(8)
-        cb = QCheckBox(card)
+        cb = CheckBox("", card, self._palette)
         cb.setChecked(rid in self._selected_ids)
         cb.stateChanged.connect(lambda state, r=rid: self._on_item_check(r, state))
         self._checks[rid] = cb
