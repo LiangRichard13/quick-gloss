@@ -16,7 +16,7 @@
   <a href="README.zh-CN.md"><img alt="中文说明" src="https://img.shields.io/badge/lang-简体中文-6B7280"></a>
 </p>
 
-QuickGloss v1.0.0 is a complete Windows tray translation assistant: highlight text in any application (browsers, PDF readers, Office, WeChat, terminals, IDEs), copy a whole document, or capture a screen region, and QuickGloss translates it with any OpenAI-compatible (`/chat/completions`) or Anthropic-compatible (`/v1/messages`) model — DeepSeek, Zhipu GLM (including its Anthropic endpoint), Anthropic Claude, OpenAI, Qwen, or your own gateway. Translations stream into a sleek frameless card with full **Markdown + LaTeX** rendering (bundled offline KaTeX), three copy modes (**Markdown source / clean plain text / formatted rich text**), and directly clickable links. Long documents are automatically split into sequential chunks, clipboard text can be translated without selecting (`Ctrl+Alt+V`), and screenshots are sent to a vision-capable model (VLM) to recognize and translate the text inside the image (`Ctrl+Alt+S`). The interface ships in **中文 / English** with instant light/dark theme switching and a built-in **?** user guide.
+QuickGloss v1.0.0 is a complete Windows tray translation assistant: highlight text in any application (browsers, PDF readers, Office, WeChat, terminals, IDEs), copy a whole document, or capture a screen region, and QuickGloss translates it with any OpenAI-compatible (`/chat/completions`) or Anthropic-compatible (`/v1/messages`) model — DeepSeek, Zhipu GLM (including its Anthropic endpoint), Anthropic Claude, OpenAI, Qwen, or your own gateway. Translations stream into a sleek frameless card with full **Markdown + LaTeX** rendering (bundled offline KaTeX), three copy modes (**Markdown source / clean plain text / formatted rich text**), and directly clickable links. Long documents are automatically split into sequential chunks, clipboard text can be translated without selecting (`Ctrl+Alt+V`), and screenshots are sent to a vision-capable model (VLM) to recognize and translate the text inside the image (`Ctrl+Alt+S`). An optional **translation history** (auto-save off by default) keeps recent results with configurable 1/3/7/14/30-day retention, a standalone manager with deletion and export to TXT / Markdown / rich Word `.doc`. The interface ships in **中文 / English** with instant light/dark theme switching and a built-in **?** user guide.
 
 ## Overview
 
@@ -26,6 +26,7 @@ QuickGloss v1.0.0 is a complete Windows tray translation assistant: highlight te
 - **Translation engine** — OpenAI-compatible and Anthropic-compatible protocols, streaming output, five provider presets plus Custom, automatic language-direction detection, context-aware tone (academic / technical / legal / news / casual) with optional style overrides and extra instructions, retry logic and readable provider error messages.
 - **Result card** — Markdown and LaTeX (`$...$`, `$$...$$`, `\(...\)`, `\[...\]`) rendered offline; source/translation toggle; retranslate; copy as Markdown, plain text or rich text; clickable `http`/`https`/`mailto` links with `www.`/scheme-less normalization; pin, drag, click-outside auto-close and three font sizes.
 - **Long-text efficiency** — text above 1,800 characters is chunked at paragraph/sentence boundaries and translated sequentially into one merged card with progress (`· 1/4`); selections above the configurable 5,000-character limit ask for confirmation first.
+- **Translation history** — optional auto-save (off by default) plus a save button in every result card. Records store timestamp, translation method (selection / clipboard / screenshot), language direction, model, source text and raw Markdown translation. Records expire automatically after 1 / 3 / 7 / 14 / 30 days (default 7) via a background cleanup thread, and a standalone manager supports previews, expandable metadata, single/batch/time-based deletion and batch export to TXT, Markdown or rich `.doc`.
 - **Customization & help** — 中文 / English UI, Follow system / Light / Dark theme, floating-button diameter/offsets, launch at login, connection test, and a themed built-in user guide opened from the **?** button in the Settings header.
 
 ## Screenshots
@@ -37,6 +38,8 @@ QuickGloss v1.0.0 is a complete Windows tray translation assistant: highlight te
 | ![Settings light](docs/screenshot-settings-light.png) | ![Settings dark](docs/screenshot-settings-dark.png) |
 | **User guide — light** | **User guide — dark** |
 | ![User guide light](docs/screenshot-manual-light.png) | ![User guide dark](docs/screenshot-manual-dark.png) |
+| **Translation history — light** | **Translation history — dark** |
+| ![Translation history light](docs/screenshot-history-light.png) | ![Translation history dark](docs/screenshot-history-dark.png) |
 
 ## Features
 
@@ -68,7 +71,7 @@ QuickGloss v1.0.0 is a complete Windows tray translation assistant: highlight te
 - **UI language**: header button (`EN` / `中`) and a **Language** dropdown switch the whole interface between **中文** and **English** instantly — settings window (rebuilt on the fly, preserving unsaved edits), tray menu, result-card buttons/tooltips, loading/error messages, screenshot overlay hint and provider error messages. External API prompts are language-agnostic; translations follow your target language as before.
 
 ### Built-in user guide
-- A circular **?** button in the Settings header opens a themed, scrollable **User guide** window covering quick start, selection translation, clipboard & screenshot translation, the result window, tray & hotkeys, language/context/appearance and FAQ.
+- A circular **?** button in the Settings header opens a themed, scrollable **User guide** window covering quick start, selection translation, clipboard & screenshot translation, the result window, translation history, tray & hotkeys, language/context/appearance and FAQ.
 - The guide follows the current light/dark theme and switches between 中文 and English live with the UI; drag the header to move it, scroll the content, and close with the × button or `Esc`.
 
 ### Screenshot translation (VLM)
@@ -83,12 +86,21 @@ QuickGloss v1.0.0 is a complete Windows tray translation assistant: highlight te
 - Frameless rounded card with a soft shadow, positioned near the cursor and flipped or clamped to stay on-screen.
 - Header shows the detected source → target language (e.g. `英文 → 简体中文`) and can be dragged to move the card.
 - **Copy**: the copy button opens a three-format menu — **Markdown source** (raw translation with formulas, the previous default), **plain text** (Markdown markup removed; headings, bullets, tables, code and formula TeX kept as readable text), or **rich text** (formatted headings, bold/italic, tables, code blocks and rendered KaTeX math; dark-theme colors normalized to a light, document-friendly palette). The icon briefly turns into a check mark, and the clipboard's plain-text fallback is always the clean plain-text version.
+- **Save to history**: the save button stores the finished translation in Translation history. When **Auto-save translations** is enabled in Settings, the result is saved automatically on completion and the button shows a saved state (no duplicate records); manual saving always works when auto-save is off. The button is disabled while loading, streaming or after an error.
 - **Pin**: pinned cards stay open when you click outside or switch focus; click the pin again to unpin. Multiple pinned cards can coexist.
 - **Auto-close**: unpinned cards close when you click outside or the window loses focus.
 - **LaTeX & Markdown**: bundled offline KaTeX 0.16.11 + marked 12 + DOMPurify 3. No network access is needed to render results. Supports `$...$`, `$$...$$`, `\(...\)`, `\[...\]`, headings, lists, tables, code blocks, blockquotes and links. Currency-like text such as `$5 and $10` is not mistaken for math.
 - Context menu is disabled. **Links are directly clickable**: `http` / `https` / `mailto` links open in your default browser or mail app via the system handler, hover shows the URL and a pointer cursor, bare URLs / `www.` / scheme-less domain links are normalized to `https://`, and relative/unsafe links are blocked so the result page cannot be navigated away or broken.
 - **Theme & typography**: follows the Windows light/dark theme automatically; three font sizes (small 13 px / medium 15 px / large 17 px).
 - **States**: loading animation, streaming, error with **Retry**, missing-configuration prompt with **Open Settings**, oversized-text confirmation, and empty-response handling.
+
+### Translation history
+- **Auto-save & manual save**: Settings → **Translation history** has an **Auto-save translations** switch (default **off**) and a retention dropdown (1 / 3 / 7 / 14 / 30 days, default **7**). When auto-save is on, every successful non-empty translation (text or screenshot) is saved once with `save_kind=auto`; the result-card **Save** button lets you save manually at any time and prevents duplicates.
+- **Cleanup thread**: a dedicated background daemon thread checks expired records immediately at startup and periodically while the app is running (every 30 minutes), and also when the retention period is changed; it never blocks the UI or translation work. Only the primary instance runs cleanup.
+- **Manager window**: click **View & manage history…** in Settings to open the standalone, themed (light/dark, 中文/English) history window. Every card directly shows the timestamp, method badge (划词 / 剪贴板 / 截图), language direction, model, source preview and translation preview (screenshot records show “no source text”). Click **Details / 详情** to expand secondary metadata: save type (auto/manual), provider, protocol, context mode and character counts.
+- **Deletion**: delete a single record, select records via checkboxes (with select-all) and delete in bulk, or **Delete by time** — older than 1 / 3 / 7 / 14 / 30 days or all records on/before a chosen date. Destructive actions ask for confirmation.
+- **Export**: select one or more records and export as a single file in one of three formats — **TXT** (clean plain text, UTF-8 with BOM), **Markdown `.md`** (raw Markdown source, UTF-8), or **Word `.doc`** (self-contained rich-text HTML with formatted headings, tables, code blocks, links and rendered KaTeX formulas in a light document palette). Multiple records are sorted chronologically and concatenated; each record starts with a metadata heading `timestamp · method · language direction · model`. Export runs through an offscreen local renderer and never modifies the clipboard.
+- **Storage**: `%APPDATA%\WordTranslator\history.json` with `translation` stored as raw Markdown source; atomic write (temp file + replace), thread-safe access and tolerant loading of corrupt files. Uninstalling QuickGloss keeps user config and history files.
 
 ### Tray & desktop integration
 - System tray icon: left-click or double-click opens Settings; the right-click menu offers **Settings**, **Screenshot translation**, **Translate clipboard**, **Pause selection monitoring** and **Quit**.
@@ -170,6 +182,9 @@ Click the circular **?** button in the Settings header at any time to open the b
 | Trigger | Max characters | Selections above this limit ask for confirmation (default 5,000) |
 | Screenshot (VLM) | Screenshot hotkey | Global hotkey to start region-capture translation (default `Ctrl+Alt+S`; leave empty to disable) |
 | Screenshot (VLM) | VLM model | Model used to read and translate text in screenshots (`vlm_model`); empty = reuse the current model; must accept image input |
+| Translation history | Auto-save translations | Automatically save every successful translation (`history_auto_save`; default off). The result-card save button always works for manual saves |
+| Translation history | Keep records for | Automatic expiry and background cleanup: 1 / 3 / 7 / 14 / 30 days (`history_retention_days`; default 7) |
+| Translation history | View & manage history | Opens the standalone history manager (previews, expandable details, single/batch/time deletion, TXT/MD/DOC export) |
 | Appearance & startup | Theme | `Follow system` / `Light` / `Dark` (`theme`); header button toggles light/dark instantly, saved immediately |
 | Appearance & startup | Language | `中文` / `English` (`ui_language`); switches all panels immediately, saved immediately |
 | Appearance & startup | Result font size | Small / Medium / Large |
@@ -203,11 +218,13 @@ Click the circular **?** button in the Settings header at any time to open the b
   "float_size": 38,
   "float_offset_x": 14,
   "float_offset_y": 16,
-  "autostart": false
+  "autostart": false,
+  "history_auto_save": false,
+  "history_retention_days": 7
 }
 ```
 
-> **Security note**: the API key is stored in plain text. This is intended for personal use on your own machine; protect the file accordingly. QuickGloss does not keep translation history on disk.
+> **Security note**: the API key is stored in plain text. This is intended for personal use on your own machine; protect the file accordingly. Translation history is optional and local only: translations (in raw Markdown) are stored in `%APPDATA%\WordTranslator\history.json`, auto-save is off by default, expired records are removed automatically, and nothing is synced to the cloud.
 
 ### Provider presets
 
@@ -247,9 +264,12 @@ app/
   theme.py               Light/dark palettes, QSS styles, card shadow painting
   widgets.py             Custom switch toggle and combo box with painted chevron
   floating_button.py     Focus-less floating QuickGloss button (brand mark, configurable size/offsets)
-  result_window.py       Result card window (QWebEngineView rendering, source toggle, retranslate, copy/pin/close, auto-sizing)
+  result_window.py       Result card window (QWebEngineView rendering, source toggle, save/retranslate/copy/pin/close, auto-sizing)
   settings_window.py     Settings window
   manual.py              Built-in user guide window (`?` button): localized sections, live theme/language refresh
+  history.py             Translation history store (atomic JSON, raw Markdown), background retention janitor, preview helpers
+  history_window.py      Standalone translation-history manager window (preview, details, delete, export)
+  history_export.py      History export to TXT / Markdown / rich .doc (multi-record single-file merge)
   controller.py          Main controller: tray, clipboard capture, translation flow, window lifecycle
   debug_log.py           Opt-in event trace controlled by WT_DEBUG_LOG
   i18n.py                Lightweight UI localisation (中文 / English) and label helpers
@@ -265,6 +285,7 @@ scripts/
   dev_shot.py            Renders demo windows and saves screenshots (light/dark)
   dev_manual_shot.py     Renders the user guide & Settings header `?` button; checks live language/theme refresh
   dev_copy_test.py       Tests copy modes (Markdown / plain text / rich HTML) and clickable link handling
+  dev_history_test.py    Tests history store/janitor, settings, save button, manager UI and TXT/MD/DOC exports
   dev_mock_test.py       End-to-end test against a local mock OpenAI streaming server
   dev_edge_test.py       Edge-flow test: over-limit prompt, connection error, missing API key
   dev_frozen_e2e.py      GUI end-to-end test driving the frozen EXE via synthetic mouse events
@@ -306,6 +327,7 @@ python scripts/dev_shot.py               # Screenshot demo (light theme) → _sh
 SHOT_DARK=1 python scripts/dev_shot.py   # Screenshot demo (dark theme) → _shots_dark/
 python scripts/dev_manual_shot.py        # User guide & Settings `?` button screenshots + interaction checks → _shots_manual/
 python scripts/dev_copy_test.py          # Copy modes (Markdown / plain text / rich HTML) + clickable link handling → _shots_copy/
+python scripts/dev_history_test.py       # Translation history: store, cleanup thread, save button, manager UI, exports → _shots_history/
 python scripts/dev_mock_test.py          # End-to-end test against a mock OpenAI server (source)
 python scripts/dev_edge_test.py          # Error / over-limit / missing-API-key flows
 python scripts/dev_smoke_api.py          # Frozen EXE API self-test against a mock server

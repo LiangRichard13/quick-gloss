@@ -127,3 +127,29 @@ def theme_label(code: str) -> str:
         if c == (code or "system"):
             return tr(zh, en)
     return tr("跟随系统", "Follow system")
+
+
+def method_label(code: str) -> str:
+    mapping = {
+        "selection": ("划词", "Selection"),
+        "clipboard": ("剪贴板", "Clipboard"),
+        "screenshot": ("截图", "Screenshot"),
+    }
+    pair = mapping.get(code, mapping["selection"])
+    return tr(pair[0], pair[1])
+
+
+def retention_label(days) -> str:
+    try:
+        d = int(days)
+    except Exception:
+        d = 7
+    if is_en():
+        return "1 day" if d == 1 else f"{d} days"
+    return f"{d} 天"
+
+
+def save_kind_label(code: str) -> str:
+    if code == "auto":
+        return tr("自动保存", "Auto-saved")
+    return tr("手动保存", "Manual save")

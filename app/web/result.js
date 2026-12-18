@@ -268,6 +268,83 @@
     if (sel) sel.removeAllRanges();
   };
 
+  // 历史记录导出：把 Markdown 渲染为自带内联样式的富文本 HTML（不依赖页面 CSS，KaTeX 布局样式随元素内联）。
+  var _EXPORT_STYLE_PROPS = [
+    "color", "background-color", "font-family", "font-size", "font-weight", "font-style",
+    "text-decoration-line", "text-align", "line-height", "white-space", "word-break", "overflow-wrap",
+    "display", "vertical-align", "list-style-type", "list-style-position",
+    "margin-top", "margin-right", "margin-bottom", "margin-left",
+    "padding-top", "padding-right", "padding-bottom", "padding-left",
+    "border-top-width", "border-top-style", "border-top-color",
+    "border-right-width", "border-right-style", "border-right-color",
+    "border-bottom-width", "border-bottom-style", "border-bottom-color",
+    "border-left-width", "border-left-style", "border-left-color",
+    "border-top-left-radius", "border-top-right-radius", "border-bottom-left-radius", "border-bottom-right-radius",
+    "box-sizing", "overflow-x", "overflow-y", "width", "height", "min-width", "max-width",
+    "position", "top", "right", "bottom", "left", "letter-spacing", "text-indent", "text-transform",
+    "clip", "clip-path", "transform", "opacity", "border-collapse", "border-spacing"
+  ];
+
+  function _inlineStyleFor(node) {
+    var cs = window.getComputedStyle(node);
+    var parts = [];
+    for (var i = 0; i < _EXPORT_STYLE_PROPS.length; i++) {
+      var prop = _EXPORT_STYLE_PROPS[i];
+      var val = cs.getPropertyValue(prop);
+      if (!val) continue;
+      if (prop === "background-color" && val === "rgba(0, 0, 0, 0)") continue;
+      parts.push(prop + ":" + val);
+    }
+    var style = parts.join(";");
+    if (node.tagName === "TABLE") style += ";display:table;overflow:visible;";
+    if (node.tagName === "TH" || node.tagName === "TD") style += ";vertical-align:top;";
+    return style;
+  }
+
+  function _serializeExportNode(node) {
+    if (node.nodeType === 3) return escapeHtml(node.nodeValue);
+    if (node.nodeType !== 1) return "";
+    var tag = node.tagName;
+    if (tag === "SCRIPT" || tag === "STYLE") return "";
+    if (node.classList && node.classList.contains("katex-mathml")) return "";
+    var attrs = "";
+    for (var i = 0; i < node.attributes.length; i++) {
+      var at = node.attributes[i];
+      var name = at.name;
+      if (name === "class" || name === "style" || name === "data-tex" || name === "data-display" || name === "aria-hidden") continue;
+      attrs += " " + name + '="' + escapeHtml(at.value) + '"';
+    }
+    var style = _inlineStyleFor(node);
+    if (style) attrs += ' style="' + escapeHtml(style) + '"';
+    var lower = tag.toLowerCase();
+    if (lower === "br" || lower === "hr" || lower === "img" || lower === "input" || lower === "col") {
+      return "<" + lower + attrs + ">";
+    }
+    var inner = "";
+    for (var j = 0; j < node.childNodes.length; j++) inner += _serializeExportNode(node.childNodes[j]);
+    return "<" + lower + attrs + ">" + inner + "</" + lower + ">";
+  }
+
+  window.buildRichExportHtml = function (markdownText) {
+    var holder = document.createElement("div");
+    holder.style.cssText =
+      "position:absolute;left:-100000px;top:0;width:640px;visibility:hidden;" +
+      "font-family:'Segoe UI','Microsoft YaHei UI','Microsoft YaHei','PingFang SC',sans-serif;" +
+      "font-size:15px;line-height:1.68;color:#1f2328;background-color:#ffffff;" +
+      "--bg:#ffffff;--text:#1f2328;--subtext:#6b7280;--border:#e5e7eb;--accent:#2563eb;" +
+      "--code-bg:#f3f4f6;--code-border:#e5e7eb;";
+    holder.innerHTML = renderMarkdown(markdownText || "");
+    normalizeLinks(holder);
+    document.body.appendChild(holder);
+    var out = "";
+    try {
+      for (var i = 0; i < holder.childNodes.length; i++) out += _serializeExportNode(holder.childNodes[i]);
+    } finally {
+      document.body.removeChild(holder);
+    }
+    return out;
+  };
+
   window.getContentHeight = function () {
     var rect = content.getBoundingClientRect();
     return Math.ceil(rect.height);

@@ -15,6 +15,7 @@ _shots/
 _shots_dark/
 _shots_manual/
 _shots_copy/
+_shots_history/
 _tmp_assets/
 _build*.log
 _debug*.log
@@ -26,3 +27,4 @@ _render_marker.txt
 Thumbs.db
 .idea/
 .vscode/
+.zcode/

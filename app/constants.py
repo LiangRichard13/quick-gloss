@@ -75,6 +75,8 @@ DEFAULT_CONFIG = {
     "float_offset_x": 14,
     "float_offset_y": 16,
     "autostart": False,
+    "history_auto_save": False,
+    "history_retention_days": 7,
 }
 
 # 语言 -> 文字脚本代码（用于本地方向判断）

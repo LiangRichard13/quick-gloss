@@ -79,10 +79,15 @@ def page_theme(p: dict, font_key: str = "medium") -> dict:
 
 def settings_qss(p: dict) -> str:
     return f"""
-QFrame#settingsCard, QFrame#manualCard {{
+QFrame#settingsCard, QFrame#manualCard, QFrame#historyCard {{
     background: {p['card']};
     border: 1px solid {p['card_border']};
     border-radius: 14px;
+}}
+QFrame#historyItem {{
+    background: {p['section_bg']};
+    border: 1px solid {p['card_border']};
+    border-radius: 10px;
 }}
 QFrame#sectionBox {{
     background: {p['section_bg']};
@@ -129,7 +134,29 @@ QLabel[role="bullet"] {{
     font-size: 13px;
     font-weight: 700;
 }}
-QLabel#manualBadge {{
+QLabel[role="badge"] {{
+    color: {p['accent']};
+    border: 1px solid {p['accent']};
+    border-radius: 8px;
+    padding: 1px 6px;
+    font-size: 11px;
+    font-weight: 600;
+}}
+QLabel[role="historyTime"] {{
+    color: {p['text']};
+    font-size: 12px;
+    font-weight: 600;
+}}
+QLabel[role="historyMeta"] {{
+    color: {p['accent']};
+    font-size: 12px;
+    font-weight: 600;
+}}
+QLabel[role="historyPreview"] {{
+    color: {p['text']};
+    font-size: 12px;
+}}
+QLabel#manualBadge, QLabel#historyBadge {{
     background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 {p['accent_top']}, stop:1 {p['accent']});
     color: #ffffff;
     border-radius: 12px;
@@ -137,7 +164,7 @@ QLabel#manualBadge {{
     font-size: 13px;
     font-weight: 700;
 }}
-QLineEdit, QPlainTextEdit, QComboBox, QSpinBox, QKeySequenceEdit {{
+QLineEdit, QPlainTextEdit, QComboBox, QSpinBox, QKeySequenceEdit, QDateEdit {{
     background: {p['input_bg']};
     color: {p['text']};
     border: 1px solid {p['input_border']};
@@ -148,11 +175,31 @@ QLineEdit, QPlainTextEdit, QComboBox, QSpinBox, QKeySequenceEdit {{
     selection-background-color: {p['accent']};
     selection-color: #ffffff;
 }}
-QLineEdit:hover, QPlainTextEdit:hover, QComboBox:hover, QSpinBox:hover, QKeySequenceEdit:hover {{
+QLineEdit:hover, QPlainTextEdit:hover, QComboBox:hover, QSpinBox:hover, QKeySequenceEdit:hover, QDateEdit:hover {{
     border: 1px solid {p['input_hover']};
 }}
-QLineEdit:focus, QPlainTextEdit:focus, QComboBox:focus, QSpinBox:focus, QKeySequenceEdit:focus {{
+QLineEdit:focus, QPlainTextEdit:focus, QComboBox:focus, QSpinBox:focus, QKeySequenceEdit:focus, QDateEdit:focus {{
     border: 1px solid {p['accent']};
+}}
+QCheckBox {{
+    color: {p['text']};
+    font-size: 12px;
+    spacing: 6px;
+    font-family: "Microsoft YaHei UI", "Segoe UI", sans-serif;
+}}
+QCheckBox::indicator {{
+    width: 15px;
+    height: 15px;
+    border: 1px solid {p['input_hover']};
+    border-radius: 4px;
+    background: {p['input_bg']};
+}}
+QCheckBox::indicator:hover {{
+    border-color: {p['accent']};
+}}
+QCheckBox::indicator:checked, QCheckBox::indicator:indeterminate {{
+    background: {p['accent']};
+    border-color: {p['accent']};
 }}
 QComboBox::drop-down {{
     border: none;
@@ -217,6 +264,39 @@ QPushButton[role="primary"]:hover {{
 }}
 QPushButton[role="primary"]:pressed {{
     background: {p['accent_hover']};
+}}
+QPushButton[role="danger"] {{
+    color: {p['danger']};
+}}
+QPushButton[role="danger"]:hover {{
+    border-color: {p['danger']};
+}}
+QPushButton[role="danger"]:disabled {{
+    color: {p['subtext']};
+}}
+QPushButton[role="link"] {{
+    background: transparent;
+    border: none;
+    color: {p['accent']};
+    padding: 2px 4px;
+    font-size: 12px;
+}}
+QPushButton[role="link"]:hover {{
+    color: {p['accent_hover']};
+    background: transparent;
+    border: none;
+}}
+QPushButton[role="dangerLink"] {{
+    background: transparent;
+    border: none;
+    color: {p['subtext']};
+    padding: 2px 6px;
+    font-size: 12px;
+}}
+QPushButton[role="dangerLink"]:hover {{
+    color: {p['danger']};
+    background: transparent;
+    border: none;
 }}
 QToolButton#winClose {{
     background: transparent;
@@ -311,12 +391,19 @@ QToolButton#iconBtn:hover {{
     background: {p['hover']};
     color: {p['text']};
 }}
+QToolButton#iconBtn:disabled {{
+    color: {p['border']};
+}}
 QToolButton#iconBtn[active="true"] {{
     background: {p['accent']};
     color: #ffffff;
 }}
 QToolButton#iconBtn[active="true"]:hover {{
     background: {p['accent_hover']};
+    color: #ffffff;
+}}
+QToolButton#iconBtn[active="true"]:disabled {{
+    background: {p['accent']};
     color: #ffffff;
 }}
 QLabel#overlayLabel {{

@@ -16,6 +16,7 @@ from .debug_log import dlog
 from .i18n import get_language, is_en, script_label, set_language, target_label, tr
 from .constants import APP_TITLE, SCRIPT_LABELS
 from .floating_button import FloatingButton
+from .history import HistoryJanitor, HistoryStore, build_record, normalize_retention_days
 from .result_window import ResultWindow
 from .selection import SelectionMonitor
 from .settings_window import SettingsWindow
@@ -46,6 +47,7 @@ class TranslatorApp(QObject):
     sigProgress = pyqtSignal(int, int, int)
     sigDone = pyqtSignal(int, str)
     sigFail = pyqtSignal(int, str)
+    sigHistoryChanged = pyqtSignal()
 
     def __init__(self, app: QApplication):
         super().__init__()
@@ -61,6 +63,8 @@ class TranslatorApp(QObject):
         self._settings = None
         self._overlay = None
         self._manual = None
+        self._history_win = None
+        self._history_janitor = None
 
         if not self._acquire_single_instance():
             sys.exit(0)
@@ -69,6 +73,15 @@ class TranslatorApp(QObject):
         self.sigProgress.connect(self._on_progress)
         self.sigDone.connect(self._on_done)
         self.sigFail.connect(self._on_fail)
+        self.sigHistoryChanged.connect(self._on_history_changed)
+
+        self.history = HistoryStore()
+        self._history_janitor = HistoryJanitor(
+            self.history,
+            retention_days=normalize_retention_days(self.cfg.get("history_retention_days", 7)),
+            on_change=lambda _removed: self.sigHistoryChanged.emit(),
+        )
+        self._history_janitor.start()
 
         self._clip_timer = QTimer(self)
         self._clip_timer.setInterval(15)
@@ -218,6 +231,7 @@ class TranslatorApp(QObject):
             self._settings.saved.connect(self._on_settings_saved)
             self._settings.appearance_changed.connect(self._on_appearance_changed)
             self._settings.help_requested.connect(self.open_manual)
+            self._settings.history_requested.connect(self.open_history)
         self._settings.load_from(self.cfg)
         self._settings.show()
         self._settings.raise_()
@@ -250,6 +264,11 @@ class TranslatorApp(QObject):
                 self._manual.apply_external_appearance()
             except Exception:
                 pass
+        if self._history_win is not None:
+            try:
+                self._history_win.apply_external_appearance()
+            except Exception:
+                pass
         if self._settings is not None:
             if new_lang != old_lang:
                 QTimer.singleShot(0, self._rebuild_settings_for_language)
@@ -267,6 +286,29 @@ class TranslatorApp(QObject):
             return
         self._manual.show_centered(self._settings)
 
+    def open_history(self):
+        if self._history_win is None:
+            from .history_window import HistoryWindow
+
+            self._history_win = HistoryWindow(
+                self.history,
+                retention_getter=lambda: normalize_retention_days(self.cfg.get("history_retention_days", 7)),
+                auto_save_getter=lambda: bool(self.cfg.get("history_auto_save", False)),
+            )
+        if self._history_win.isVisible():
+            self._history_win.refresh()
+            self._history_win.raise_()
+            self._history_win.activateWindow()
+            return
+        self._history_win.show_centered(self._settings)
+
+    def _on_history_changed(self):
+        if self._history_win is not None:
+            try:
+                self._history_win.refresh()
+            except Exception:
+                pass
+
     def _rebuild_settings_for_language(self):
         old = self._settings
         if old is None:
@@ -283,6 +325,7 @@ class TranslatorApp(QObject):
         new_win.saved.connect(self._on_settings_saved)
         new_win.appearance_changed.connect(self._on_appearance_changed)
         new_win.help_requested.connect(self.open_manual)
+        new_win.history_requested.connect(self.open_history)
         new_win.load_from(state)
         if pos is not None:
             new_win.move(pos)
@@ -323,25 +366,34 @@ class TranslatorApp(QObject):
             self.monitor.set_screenshot_hotkey(self.cfg.get("screenshot_hotkey", ""))
         if self.cfg.get("clipboard_hotkey", "") != old.get("clipboard_hotkey", ""):
             self.monitor.set_clipboard_hotkey(self.cfg.get("clipboard_hotkey", ""))
+        if self._history_janitor is not None:
+            self._history_janitor.set_retention(
+                normalize_retention_days(self.cfg.get("history_retention_days", 7))
+            )
+        if self._history_win is not None:
+            try:
+                self._history_win.refresh()
+            except Exception:
+                pass
 
     # ---------- 全局鼠标/键盘信号 ----------
     def _on_gesture(self, x: int, y: int, kind: str):
         if self.paused:
             return
         if self.cfg.get("trigger_mode", "button") == "auto":
-            self.trigger_translation(x, y)
+            self.trigger_translation(x, y, method="selection")
         else:
             self.floating.show_at(x, y, (x, y))
 
     def _on_floating_clicked(self):
         ax, ay = self.floating.anchor()
-        self.trigger_translation(ax, ay)
+        self.trigger_translation(ax, ay, method="selection")
 
     def _on_hotkey(self):
         if self.paused:
             return
         pos = QCursor.pos()
-        self.trigger_translation(pos.x(), pos.y())
+        self.trigger_translation(pos.x(), pos.y(), method="selection")
 
     def _on_screenshot_hotkey(self):
         self._start_screenshot_capture()
@@ -357,7 +409,7 @@ class TranslatorApp(QObject):
         if not text.strip():
             return
         pos = QCursor.pos()
-        self._handle_text(text, pos.x(), pos.y())
+        self._handle_text(text, pos.x(), pos.y(), method="clipboard")
 
     def _start_screenshot_capture(self):
         if self._overlay is not None:
@@ -405,7 +457,7 @@ class TranslatorApp(QObject):
             self.floating.hide()
 
     # ---------- 剪贴板取词 ----------
-    def trigger_translation(self, ax: int, ay: int):
+    def trigger_translation(self, ax: int, ay: int, method: str = "selection"):
         if self.paused:
             return
         if self._clip_state is not None:
@@ -421,6 +473,7 @@ class TranslatorApp(QObject):
             "seq": seq,
             "t0": time.monotonic(),
             "anchor": (int(ax), int(ay)),
+            "method": method,
         }
         dlog('trigger_translation anchor=', (ax, ay), 'seq=', seq)
         send_ctrl_c()
@@ -459,10 +512,10 @@ class TranslatorApp(QObject):
         dlog('read clipboard text len=', len(text), repr(text[:80]))
         if text:
             ax, ay = st["anchor"]
-            self._handle_text(text, ax, ay)
+            self._handle_text(text, ax, ay, method=st.get("method", "selection"))
 
     # ---------- 翻译流程 ----------
-    def _handle_text(self, text: str, ax: int, ay: int):
+    def _handle_text(self, text: str, ax: int, ay: int, method: str = "selection"):
         text = text.replace("\r\n", "\n").strip()
         if not text:
             dlog('handle_text: empty')
@@ -474,12 +527,15 @@ class TranslatorApp(QObject):
         if len(text) > max_chars:
             win = self._create_result_window()
             win.set_header(tr("文本过长", "Text too long"))
-            win.show_overlimit(len(text), max_chars, lambda: self._really_translate(text, ax, ay, reuse=win))
+            win.show_overlimit(
+                len(text), max_chars,
+                lambda: self._really_translate(text, ax, ay, reuse=win, method=method),
+            )
             win.show_near(ax, ay)
             return
-        self._really_translate(text, ax, ay)
+        self._really_translate(text, ax, ay, method=method)
 
-    def _really_translate(self, text: str, ax: int, ay: int, reuse=None):
+    def _really_translate(self, text: str, ax: int, ay: int, reuse=None, method: str = "selection"):
         cfg = dict(self.cfg)
         win = reuse or self._create_result_window()
         if not (cfg.get("api_key") or "").strip() or not (cfg.get("model") or "").strip():
@@ -499,7 +555,7 @@ class TranslatorApp(QObject):
         header = f"{script_label(detected)} → {target_label(effective_target)}"
         dlog('start translate', header, 'len=', len(text))
         win.set_header(header)
-        win.set_retranslate(lambda: self._really_translate(text, ax, ay, reuse=win))
+        win.set_retranslate(lambda: self._really_translate(text, ax, ay, reuse=win, method=method))
         win.set_source_text(text)
         win.show_loading()
         if reuse is None:
@@ -516,6 +572,15 @@ class TranslatorApp(QObject):
         self._active = {
             "id": req_id, "cancel": cancel, "win": win, "kind": "text",
             "text": text, "anchor": (ax, ay), "header": header,
+            "method": method or "selection",
+            "source_text": text,
+            "source_script": detected,
+            "target_lang": effective_target,
+            "fallback": fallback,
+            "model": cfg.get("model", ""),
+            "provider": cfg.get("provider", ""),
+            "protocol": cfg.get("api_protocol") or "openai",
+            "style_mode": cfg.get("style_mode", "auto"),
         }
         threading.Thread(
             target=self._worker_run, args=(req_id, cfg, parts_messages, cancel), daemon=True
@@ -563,6 +628,15 @@ class TranslatorApp(QObject):
         self._active = {
             "id": req_id, "cancel": cancel, "win": win, "kind": "screenshot",
             "b64": png_b64, "text": "", "anchor": (ax, ay), "header": header,
+            "method": "screenshot",
+            "source_text": "",
+            "source_script": "unknown",
+            "target_lang": effective_target,
+            "fallback": fallback,
+            "model": cfg.get("model", ""),
+            "provider": cfg.get("provider", ""),
+            "protocol": cfg.get("api_protocol") or "openai",
+            "style_mode": cfg.get("style_mode", "auto"),
         }
         threading.Thread(
             target=self._worker_run, args=(req_id, cfg, [messages], cancel), daemon=True
@@ -616,6 +690,34 @@ class TranslatorApp(QObject):
         if win is not None and not win._closed:
             win.set_header(f"{act.get('header', '')}  ·  {idx}/{total}")
 
+    def _build_history_record(self, act: dict, translation: str, save_kind: str) -> dict:
+        return build_record(
+            source_text=act.get("source_text", ""),
+            translation=translation or "",
+            source_script=act.get("source_script", "unknown"),
+            target_lang=act.get("target_lang", ""),
+            model=act.get("model", ""),
+            provider=act.get("provider", ""),
+            protocol=act.get("protocol", "openai"),
+            method=act.get("method", "selection"),
+            save_kind=save_kind,
+            style_mode=act.get("style_mode", "auto"),
+        )
+
+    def _save_history_record(self, act: dict, translation: str, save_kind: str) -> bool:
+        if act.get("_history_saved") or not (translation or "").strip():
+            return False
+        try:
+            ok = self.history.add(self._build_history_record(act, translation, save_kind))
+        except Exception as exc:
+            dlog("history add failed", repr(exc))
+            ok = False
+        if ok:
+            act["_history_saved"] = True
+            dlog("history saved", save_kind, act.get("method"), "len=", len(translation))
+            self.sigHistoryChanged.emit()
+        return bool(ok)
+
     def _on_done(self, req_id: int, full: str):
         dlog('_on_done', req_id, 'len=', len(full))
         act = self._active
@@ -626,6 +728,14 @@ class TranslatorApp(QObject):
         if win is not None and not win._closed:
             win.set_header(act.get("header", ""))
             win.finish_streaming(full, retry_cb=lambda: self._retry(act))
+            if (full or "").strip() and win._result_complete:
+                auto_saved = False
+                if bool(self.cfg.get("history_auto_save", False)):
+                    auto_saved = self._save_history_record(act, full, "auto")
+                win.set_save_handler(
+                    lambda a=act, t=full: self._save_history_record(a, t, "manual"),
+                    saved=auto_saved,
+                )
 
     def _on_fail(self, req_id: int, msg: str):
         dlog('_on_fail', req_id, msg)
@@ -646,7 +756,7 @@ class TranslatorApp(QObject):
         if act.get("kind") == "screenshot":
             self._really_translate_screenshot(act.get("b64", ""), ax, ay, reuse=win)
         else:
-            self._really_translate(act["text"], ax, ay, reuse=win)
+            self._really_translate(act["text"], ax, ay, reuse=win, method=act.get("method", "selection"))
 
     def _cancel_current(self):
         act = self._active
@@ -687,6 +797,11 @@ class TranslatorApp(QObject):
 
     # ---------- 退出 ----------
     def quit(self):
+        if self._history_janitor is not None:
+            try:
+                self._history_janitor.stop()
+            except Exception:
+                pass
         act = self._active
         if act:
             act["cancel"].set()
@@ -708,6 +823,11 @@ class TranslatorApp(QObject):
         if self._manual is not None:
             try:
                 self._manual.close()
+            except Exception:
+                pass
+        if self._history_win is not None:
+            try:
+                self._history_win.close()
             except Exception:
                 pass
         for w in list(self.result_windows):

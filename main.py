@@ -163,6 +163,51 @@ def main():
                     overlay.deleteLater()
                 except Exception as exc:
                     status += f" | SHOT FAIL={type(exc).__name__}:{str(exc)[:200]}"
+            if os.environ.get("WT_SMOKE_HISTORY"):
+                tmpdir = None
+                try:
+                    import tempfile
+
+                    from app.history import HistoryStore, build_record
+                    from app.history_export import export_records
+
+                    tmpdir = tempfile.mkdtemp(prefix="qg_smoke_hist_")
+                    store = HistoryStore(os.path.join(tmpdir, "history.json"))
+                    ok_add = store.add(
+                        build_record(
+                            source_text="Hello world", translation="**译文** $E=mc^2$",
+                            source_script="en", target_lang="简体中文", model="mock-model",
+                            provider="Test", protocol="openai", method="selection", save_kind="auto",
+                        )
+                    )
+                    recs = store.list()
+                    md_p = os.path.join(tmpdir, "out.md")
+                    txt_p = os.path.join(tmpdir, "out.txt")
+                    doc_p = os.path.join(tmpdir, "out.doc")
+                    export_records(recs, "md", md_p)
+                    export_records(recs, "txt", txt_p)
+                    export_records(recs, "doc", doc_p)
+                    md_text = open(md_p, encoding="utf-8").read()
+                    txt_text = open(txt_p, encoding="utf-8-sig").read()
+                    doc_html = open(doc_p, encoding="utf-8").read()
+                    ok = (
+                        ok_add and store.count() == 1 and "**译文**" in md_text
+                        and "译文" in txt_text and "<strong" in doc_html and "style=" in doc_html
+                    )
+                    if ok:
+                        status += (
+                            f" | HISTORY OK records={store.count()} md={len(md_text)} "
+                            f"txt={len(txt_text)} doc={len(doc_html)}"
+                        )
+                    else:
+                        status += " | HISTORY FAIL=content"
+                except Exception as exc:
+                    status += f" | HISTORY FAIL={type(exc).__name__}:{str(exc)[:200]}"
+                finally:
+                    if tmpdir:
+                        import shutil
+
+                        shutil.rmtree(tmpdir, ignore_errors=True)
             marker = os.environ.get("WT_SMOKE_FILE")
             if marker:
                 try:

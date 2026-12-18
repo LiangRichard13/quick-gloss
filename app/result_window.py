@@ -37,6 +37,7 @@ ICON_UNPIN = "\uE77A"
 ICON_CLOSE = "\uE8BB"
 ICON_RETRY = "\uE72C"
 ICON_SOURCE = "\uE8A5"
+ICON_SAVE = "\uE74E"
 
 _OUTER_L, _OUTER_T, _OUTER_R, _OUTER_B = 14, 10, 14, 16
 _HEADER_H = 38
@@ -138,6 +139,9 @@ class ResultWindow(QWidget):
         self._rich_plain = ""
         self._rich_restore_source = False
         self._copy_feedback_seq = 0
+        self._result_complete = False
+        self._saved = False
+        self._save_handler = None
 
         self.setWindowFlags(
             Qt.FramelessWindowHint | Qt.Tool | Qt.WindowStaysOnTopHint | Qt.NoDropShadowWindowHint
@@ -180,6 +184,9 @@ class ResultWindow(QWidget):
         self._retry_btn = self._make_btn(ICON_RETRY, tr("重新翻译", "Retranslate"))
         self._retry_btn.clicked.connect(self._on_retranslate)
         self._retry_btn.hide()
+        self._save_btn = self._make_btn(ICON_SAVE, tr("保存译文", "Save translation"))
+        self._save_btn.clicked.connect(self._on_save_clicked)
+        self._save_btn.setEnabled(False)
         self._copy_btn = self._make_btn(
             ICON_COPY, tr("复制译文（Markdown / 纯文本 / 富文本）", "Copy translation (Markdown / plain text / rich text)")
         )
@@ -192,6 +199,7 @@ class ResultWindow(QWidget):
         self._close_btn.clicked.connect(self.close)
         hl.addWidget(self._source_btn)
         hl.addWidget(self._retry_btn)
+        hl.addWidget(self._save_btn)
         hl.addWidget(self._copy_btn)
         hl.addWidget(self._pin_btn)
         hl.addWidget(self._close_btn)
@@ -301,6 +309,7 @@ class ResultWindow(QWidget):
         self._loading = True
         self._show_source = False
         self._update_source_button()
+        self._reset_save_state()
         self._show_overlay(self._loading_text + "…", None, None, kind="normal")
         self._resize_keep_anchor(CODE_LOADING_H)
         self._dots_timer.start()
@@ -327,6 +336,8 @@ class ResultWindow(QWidget):
         if not (self._raw or "").strip():
             self.show_error(tr("模型返回了空内容，请重试。", "The model returned an empty response. Please retry."), retry_cb=retry_cb)
             return
+        self._result_complete = True
+        self._update_save_button()
         self._stack.setCurrentWidget(self._view)
         if self._ready:
             self._render_now(follow=True)
@@ -337,6 +348,7 @@ class ResultWindow(QWidget):
         self._loading = False
         self._render_timer.stop()
         self._dots_timer.stop()
+        self._reset_save_state()
         self._show_overlay(tr("已取消翻译", "Translation cancelled"), None, None, kind="muted")
         self._resize_overlay()
 
@@ -345,6 +357,7 @@ class ResultWindow(QWidget):
         self._loading = False
         self._render_timer.stop()
         self._dots_timer.stop()
+        self._reset_save_state()
         if retry_cb is not None:
             self._show_overlay(message, tr("重试", "Retry"), lambda: (self.show_loading(), retry_cb()), kind="error")
         elif settings_cb is not None:
@@ -357,6 +370,7 @@ class ResultWindow(QWidget):
         self._stream_active = False
         self._loading = False
         self._dots_timer.stop()
+        self._reset_save_state()
         msg = tr(
             f"选中的文本较长（{n_chars} 字符），超过单次上限 {limit} 字符。\n继续翻译可能较慢并消耗更多 tokens。",
             f"The selected text is long ({n_chars} characters), exceeding the {limit}-character limit.\nContinuing may be slower and consume more tokens.",
@@ -541,11 +555,60 @@ class ResultWindow(QWidget):
             except Exception:
                 pass
 
+    # ---------- 保存到翻译记录 ----------
+    def _reset_save_state(self):
+        self._result_complete = False
+        self._saved = False
+        self._save_handler = None
+        self._update_save_button()
+
+    def set_save_handler(self, handler, saved: bool = False):
+        self._save_handler = handler
+        self._saved = bool(saved)
+        self._update_save_button()
+
+    def _on_save_clicked(self):
+        if (
+            self._closed
+            or self._saved
+            or self._save_handler is None
+            or not self._result_complete
+            or not (self._raw or "").strip()
+        ):
+            return
+        try:
+            ok = self._save_handler()
+        except Exception:
+            ok = False
+        if ok is not False:
+            self._saved = True
+            self._update_save_button()
+
+    def _update_save_button(self):
+        if self._closed:
+            return
+        available = bool(
+            self._result_complete
+            and self._save_handler is not None
+            and (self._raw or "").strip()
+        )
+        self._save_btn.setEnabled(bool(available and not self._saved))
+        self._save_btn.setProperty("active", "true" if self._saved else "false")
+        if self._saved:
+            tip = tr("已保存到翻译记录", "Saved to translation history")
+        else:
+            tip = tr("保存译文", "Save translation")
+        self._save_btn.setToolTip(tip)
+        self._save_btn.style().unpolish(self._save_btn)
+        self._save_btn.style().polish(self._save_btn)
+        self._save_btn.update()
+
     def refresh_language(self):
         if self._closed:
             return
         self._retry_btn.setToolTip(tr("重新翻译", "Retranslate"))
         self._update_source_button()
+        self._update_save_button()
         self._copy_btn.setToolTip(
             tr("复制译文（Markdown / 纯文本 / 富文本）", "Copy translation (Markdown / plain text / rich text)")
         )

@@ -52,10 +52,20 @@ _ZH_SECTIONS = [
         ("ul", [
             "译文流式显示，支持 Markdown（标题、列表、表格、代码块等）和 LaTeX 公式：行内 $...$ 或 \\(...\\)，独立 $$...$$ 或 \\[...\\]。",
             "译文中的链接可直接点击，在系统默认浏览器（或邮件程序）中打开；以 www. 开头或省略协议的域名会自动补全为 https://。",
-            "右上角按钮依次为：显示原文/译文切换（有原文时）、重新翻译、复制译文、固定窗口、关闭。",
+            "右上角按钮依次为：显示原文/译文切换（有原文时）、重新翻译、保存译文、复制译文、固定窗口、关闭。",
+            "点击保存按钮可将当前译文保存到翻译记录；若在设置中开启「自动保存翻译记录」，翻译完成后会自动保存，保存按钮显示为已保存状态。",
             "点击复制按钮可选择三种复制方式：<b>Markdown 源码</b>、<b>纯文本</b>（去掉标记，保留列表、表格与公式文本）、<b>富文本</b>（保留标题、加粗、表格、代码块等格式及渲染后的公式，适合粘贴到 Word 等文档）。",
             "默认点击窗口外会自动关闭；点击图钉固定后，点击外部不会关闭；拖动顶栏可移动窗口。",
             "较长文本会自动按段落或句子拆分后顺序翻译，标题栏显示当前进度（如 · 2/4），所有分段自动合并到同一窗口。",
+        ]),
+    ]),
+    ("翻译记录", [
+        ("ul", [
+            "在“设置 → 翻译记录”中可开启「自动保存翻译记录」（默认关闭）并选择保留时长（1 / 3 / 7 / 14 / 30 天，默认 7 天）。程序启动时和运行期间会在后台线程定时清理到期记录，不影响界面和翻译。",
+            "点击「查看与管理翻译记录…」打开独立管理窗口：直接显示时间戳、翻译方式（划词 / 剪贴板 / 截图）、语言方向、模型及原文/译文概览；点击「详情」可展开查看保存方式（自动 / 手动）、服务商、接口协议、语境模式和字符数。",
+            "可单条删除、勾选后批量删除，也可按时间批量删除（早于 1 / 3 / 7 / 14 / 30 天或指定日期）。",
+            "勾选一条或多条记录后可导出为 TXT（纯文本）、Markdown（.md）或 Word 富文本（.doc）；多条记录按时间顺序拼接为一份文件，每条带时间 / 方式 / 语言 / 模型元信息标题。",
+            "翻译记录保存在 %APPDATA%\\WordTranslator\\history.json（译文按 Markdown 源格式保存）；卸载程序不会删除该文件。",
         ]),
     ]),
     ("托盘与快捷键", [
@@ -114,10 +124,20 @@ _EN_SECTIONS = [
         ("ul", [
             "Translations stream in and support Markdown (headings, lists, tables, code blocks, etc.) and LaTeX math: inline $...$ or \\(...\\), display $$...$$ or \\[...\\].",
             "Links in the translation are clickable and open in your default browser (or mail app); www. or scheme-less domains are completed to https:// automatically.",
-            "Header buttons, left to right: toggle original/translation (when source exists), retranslate, copy translation, pin window, close.",
+            "Header buttons, left to right: toggle original/translation (when source exists), retranslate, save translation, copy translation, pin window, close.",
+            "Click the save button to store the current translation in Translation history; if “Auto-save translations” is enabled in Settings, finished translations are saved automatically and the save button shows as saved.",
             "The copy button opens a menu with three formats: <b>Markdown source</b>, <b>plain text</b> (markup stripped, lists/tables/formula text kept), or <b>rich text</b> (formatted headings, bold, tables, code blocks and rendered math, ready to paste into Word and similar apps).",
             "By default clicking outside closes the window. Pin it with the pin button to keep it open; drag the header to move it.",
             "Long text is split at paragraph or sentence boundaries and translated sequentially. The header shows progress (e.g. · 2/4) and all parts are merged into the same window.",
+        ]),
+    ]),
+    ("Translation history", [
+        ("ul", [
+            "In “Settings → Translation history” you can enable “Auto-save translations” (off by default) and choose how long records are kept (1 / 3 / 7 / 14 / 30 days, default 7 days). Expired records are cleaned up by a background thread at startup and periodically while running, without blocking the UI or translations.",
+            "Click “View & manage history…” to open the standalone manager: it directly shows the timestamp, translation method (selection / clipboard / screenshot), language direction, model and source/translation previews. Click “Details” to expand the save type (auto / manual), provider, protocol, context mode and character counts.",
+            "Delete records individually, delete selected records in bulk, or delete by time (older than 1 / 3 / 7 / 14 / 30 days or a chosen date).",
+            "Select one or more records and export them as TXT (plain text), Markdown (.md) or Word rich text (.doc). Multiple records are merged chronologically into one file, each with a timestamp / method / language / model metadata heading.",
+            "History is stored in %APPDATA%\\WordTranslator\\history.json (translations are saved as raw Markdown source); uninstalling the app keeps this file.",
         ]),
     ]),
     ("Tray & hotkeys", [

@@ -30,6 +30,7 @@ from .constants import (
     TARGET_LANGUAGES,
     TRIGGER_MODES,
 )
+from .history import HISTORY_RETENTION_OPTIONS, normalize_retention_days
 from .i18n import (
     LANGUAGE_OPTIONS,
     THEME_OPTIONS,
@@ -38,6 +39,7 @@ from .i18n import (
     is_en,
     protocol_label,
     provider_label,
+    retention_label,
     style_mode_label,
     trigger_mode_label,
     tr,
@@ -55,6 +57,7 @@ class SettingsWindow(QWidget):
     saved = pyqtSignal(dict)
     appearance_changed = pyqtSignal(dict)
     help_requested = pyqtSignal()
+    history_requested = pyqtSignal()
     _testResult = pyqtSignal(bool, str)
 
     def __init__(self, parent=None):
@@ -316,6 +319,42 @@ class SettingsWindow(QWidget):
         lay.addLayout(self._row(tr("识别模型", "VLM model"), self.vlm_model_edit))
         bl.addWidget(box)
 
+        # ---- 翻译记录 ----
+        box, lay = self._section(tr("翻译记录", "Translation history"))
+        self.history_auto_switch = SwitchButton()
+        self.history_retention_combo = ComboBox()
+        for days in HISTORY_RETENTION_OPTIONS:
+            self.history_retention_combo.addItem(retention_label(days), days)
+        self.history_retention_combo.setFixedWidth(96 if self._wide else 84)
+        hrow = QHBoxLayout()
+        hrow.setSpacing(8)
+        hrow.addWidget(self._field_auto(tr("自动保存翻译记录", "Auto-save translations")))
+        hrow.addWidget(self.history_auto_switch)
+        hrow.addSpacing(10)
+        hrow.addWidget(self._field_auto(tr("保留时长", "Keep records for")))
+        hrow.addWidget(self.history_retention_combo)
+        hrow.addStretch(1)
+        lay.addLayout(hrow)
+        history_hint = QLabel(
+            tr(
+                "到期记录会在后台定时清理；修改后点击“保存并应用”生效。",
+                "Expired records are cleaned up in the background; changes take effect after Save & apply.",
+            )
+        )
+        history_hint.setProperty("role", "hint")
+        history_hint.setWordWrap(True)
+        lay.addWidget(history_hint)
+        hbtn_row = QHBoxLayout()
+        hbtn_row.setSpacing(8)
+        self.history_btn = QPushButton(tr("查看与管理翻译记录…", "View & manage history…"))
+        self.history_btn.setCursor(Qt.PointingHandCursor)
+        self.history_btn.setFocusPolicy(Qt.NoFocus)
+        self.history_btn.clicked.connect(self.history_requested.emit)
+        hbtn_row.addWidget(self.history_btn)
+        hbtn_row.addStretch(1)
+        lay.addLayout(hbtn_row)
+        bl.addWidget(box)
+
         # ---- 外观与启动 ----
         box, lay = self._section(tr("外观与启动", "Appearance & startup"))
         self.theme_combo = ComboBox()
@@ -409,6 +448,7 @@ class SettingsWindow(QWidget):
             self.style_combo,
             self.trigger_combo,
             self.font_combo,
+            self.history_retention_combo,
             self.theme_combo,
             self.lang_combo,
         ]
@@ -468,6 +508,7 @@ class SettingsWindow(QWidget):
         p = self._palette
         self.setStyleSheet(settings_qss(p))
         self.autostart_switch.set_colors(p["accent"], p["input_border"])
+        self.history_auto_switch.set_colors(p["accent"], p["input_border"])
         for cb in self._combos:
             cb.set_chevron_color(p["subtext"])
         self._refresh_header_buttons()
@@ -567,6 +608,11 @@ class SettingsWindow(QWidget):
             fidx = self.font_combo.findData(cfg.get("font_size", "medium"))
             self.font_combo.setCurrentIndex(max(0, fidx))
             self.autostart_switch.setChecked(bool(cfg.get("autostart", False)))
+            self.history_auto_switch.setChecked(bool(cfg.get("history_auto_save", False)))
+            hidx = self.history_retention_combo.findData(
+                normalize_retention_days(cfg.get("history_retention_days", 7))
+            )
+            self.history_retention_combo.setCurrentIndex(max(0, hidx))
             self.float_size_spin.setValue(int(cfg.get("float_size", 38)))
             self.float_ox_spin.setValue(int(cfg.get("float_offset_x", 14)))
             self.float_oy_spin.setValue(int(cfg.get("float_offset_y", 16)))
@@ -606,6 +652,10 @@ class SettingsWindow(QWidget):
         cfg["float_offset_x"] = int(self.float_ox_spin.value())
         cfg["float_offset_y"] = int(self.float_oy_spin.value())
         cfg["autostart"] = bool(self.autostart_switch.isChecked())
+        cfg["history_auto_save"] = bool(self.history_auto_switch.isChecked())
+        cfg["history_retention_days"] = normalize_retention_days(
+            self.history_retention_combo.currentData() or 7
+        )
         return cfg
 
     def _set_form_hint(self, text: str):
