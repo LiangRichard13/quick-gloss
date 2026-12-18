@@ -342,10 +342,14 @@ class TranslatorApp(QObject):
 
     def _on_settings_saved(self, cfg: dict):
         old = self.cfg
+        old_lang = get_language()
+        old_theme = old.get("theme", "system")
         self.cfg = dict(cfg)
         save_config(self.cfg)
-        set_theme_override(self.cfg.get("theme", "system"))
-        set_language(self.cfg.get("ui_language", "zh"))
+        new_theme = self.cfg.get("theme", "system")
+        new_lang = self.cfg.get("ui_language", "zh")
+        set_theme_override(new_theme)
+        set_language(new_lang)
         try:
             if bool(self.cfg.get("autostart", False)) != is_autostart_enabled():
                 set_autostart(bool(self.cfg.get("autostart", False)))
@@ -373,6 +377,36 @@ class TranslatorApp(QObject):
         if self._history_win is not None:
             try:
                 self._history_win.refresh()
+            except Exception:
+                pass
+        if new_theme != old_theme or new_lang != old_lang:
+            self._apply_appearance_after_save(old_lang, new_theme, new_lang)
+
+    def _apply_appearance_after_save(self, old_lang: str, new_theme: str, new_lang: str):
+        """用于保存时主题/语言发生变化（例如“恢复默认设置”后保存）。"""
+        for w in list(self.result_windows):
+            try:
+                w.apply_palette(current_palette())
+                w.refresh_language()
+            except Exception:
+                pass
+        try:
+            self.floating.setToolTip(tr("QuickGloss · 点击翻译选中文本", "QuickGloss · Click to translate selected text"))
+        except Exception:
+            pass
+        self._refresh_menu_theme()
+        for win in (self._manual, self._history_win):
+            if win is not None:
+                try:
+                    win.apply_external_appearance()
+                except Exception:
+                    pass
+        if new_lang != old_lang:
+            if self._settings is not None:
+                QTimer.singleShot(0, self._rebuild_settings_for_language)
+        elif self._settings is not None:
+            try:
+                self._settings.apply_external_appearance()
             except Exception:
                 pass
 

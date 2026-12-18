@@ -7,7 +7,7 @@ from datetime import datetime
 from pathlib import Path
 
 from PyQt5.QtCore import QDate, QEvent, QPoint, QRectF, QStandardPaths, Qt, pyqtSignal
-from PyQt5.QtGui import QFont, QPainter
+from PyQt5.QtGui import QPainter
 from PyQt5.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -45,7 +45,6 @@ from .selection import OwnWindows
 from .theme import current_palette, menu_qss, paint_card_shadow, settings_qss
 
 _ICON_CLOSE = "\uE8BB"
-_ICON_HISTORY = "\uE81C"
 _OUTER = (16, 12, 16, 18)
 
 
@@ -149,13 +148,6 @@ class HistoryWindow(QWidget):
         hl = QHBoxLayout(self._header)
         hl.setContentsMargins(18, 10, 10, 4)
         hl.setSpacing(8)
-        badge = QLabel(_ICON_HISTORY, self._header)
-        badge.setObjectName("historyBadge")
-        badge.setFont(QFont("Segoe MDL2 Assets", 10))
-        badge.setFixedSize(24, 24)
-        badge.setAlignment(Qt.AlignCenter)
-        badge.setAttribute(Qt.WA_TransparentForMouseEvents, True)
-        hl.addWidget(badge)
         self._title_lbl = QLabel(tr("翻译记录", "Translation history"), self._header)
         self._title_lbl.setObjectName("winTitle")
         self._title_lbl.setAttribute(Qt.WA_TransparentForMouseEvents, True)

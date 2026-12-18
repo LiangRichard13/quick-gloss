@@ -190,6 +190,7 @@ Click the circular **?** button in the Settings header at any time to open the b
 | Appearance & startup | Result font size | Small / Medium / Large |
 | Appearance & startup | Floating button size / offsets | Diameter 24–72 px (`float_size`) and X/Y offset from the cursor (`float_offset_x`, `float_offset_y`); positive = right/down, negative = left/up |
 | Appearance & startup | Launch at login | Adds or removes the HKCU Run entry |
+| Footer | Restore defaults | After confirmation, resets every Settings field (API configuration, API key, hotkeys, theme, UI language, history settings, floating button, etc.) to defaults; click **Save & apply** to persist |
 
 ### Configuration file
 `%APPDATA%\WordTranslator\config.json` — persisted automatically when you click **Save & apply**. Defaults:

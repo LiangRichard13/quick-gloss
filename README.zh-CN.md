@@ -107,6 +107,7 @@ python main.py
 | 外观与启动 | 结果窗字号 | 小 / 中 / 大 |
 | 外观与启动 | 开机自启 | 写入 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` |
 | 外观与启动 | 悬浮按钮大小 / 水平偏移 / 垂直偏移 | 悬浮按钮直径（24–72 px）及相对光标的偏移（正数右/下，负数左/上） |
+| 底部 | 恢复默认设置 | 确认后将所有设置重置为默认值（含接口配置、API Key、快捷键、主题、界面语言与翻译记录设置等），点击“保存并应用”后生效 |
 
 配置文件位置：`%APPDATA%\WordTranslator\config.json`（与托盘配置同步，可直接编辑但需重启生效）。翻译记录文件为 `%APPDATA%\WordTranslator\history.json`（可选本地存储，译文为 Markdown 源格式；默认不自动保存，到期自动清理；卸载时保留）。
 

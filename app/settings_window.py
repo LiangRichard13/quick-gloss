@@ -12,6 +12,7 @@ from PyQt5.QtWidgets import (
     QKeySequenceEdit,
     QLabel,
     QLineEdit,
+    QMessageBox,
     QPlainTextEdit,
     QPushButton,
     QScrollArea,
@@ -346,7 +347,7 @@ class SettingsWindow(QWidget):
         lay.addWidget(history_hint)
         hbtn_row = QHBoxLayout()
         hbtn_row.setSpacing(8)
-        self.history_btn = QPushButton(tr("查看与管理翻译记录…", "View & manage history…"))
+        self.history_btn = QPushButton(tr("查看与管理翻译记录…", "View && manage history…"))
         self.history_btn.setCursor(Qt.PointingHandCursor)
         self.history_btn.setFocusPolicy(Qt.NoFocus)
         self.history_btn.clicked.connect(self.history_requested.emit)
@@ -425,6 +426,11 @@ class SettingsWindow(QWidget):
         self._form_hint = QLabel("")
         self._form_hint.setProperty("role", "hint")
         foot.addWidget(self._form_hint, 1)
+        self.restore_btn = QPushButton(tr("恢复默认设置", "Restore defaults"))
+        self.restore_btn.setCursor(Qt.PointingHandCursor)
+        self.restore_btn.setFocusPolicy(Qt.NoFocus)
+        self.restore_btn.clicked.connect(self._on_restore_clicked)
+        foot.addWidget(self.restore_btn)
         self.cancel_btn = QPushButton(tr("取消", "Cancel"))
         self.cancel_btn.setCursor(Qt.PointingHandCursor)
         self.cancel_btn.setFocusPolicy(Qt.NoFocus)
@@ -664,6 +670,37 @@ class SettingsWindow(QWidget):
             self._form_hint.setText(text)
         else:
             self._form_hint.setText("")
+
+    def _set_info_hint(self, text: str):
+        if text:
+            self._form_hint.setStyleSheet(f"color: {self._palette['accent']}; font-size: 12px;")
+            self._form_hint.setText(text)
+        else:
+            self._set_form_hint("")
+
+    def reset_to_defaults(self):
+        """把表单全部控件恢复为默认配置（需再点“保存并应用”才会持久化）。"""
+        self.load_from(dict(DEFAULT_CONFIG))
+        self._set_info_hint(
+            tr("已恢复默认设置，点击“保存并应用”后生效。", "Defaults restored. Click “Save & apply” to apply.")
+        )
+
+    def _on_restore_clicked(self):
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Warning)
+        box.setWindowTitle(tr("恢复默认设置", "Restore default settings"))
+        box.setText(
+            tr(
+                "确定将所有设置恢复为默认值吗？\n接口配置、API Key、快捷键、主题、界面语言与翻译记录设置都会重置；点击“保存并应用”后才会生效。",
+                "Reset all settings to their defaults?\nAPI configuration, API key, hotkeys, theme, UI language and history settings will all be reset; changes take effect after “Save & apply”.",
+            )
+        )
+        ok = box.addButton(tr("恢复默认设置", "Restore defaults"), QMessageBox.AcceptRole)
+        cancel = box.addButton(tr("取消", "Cancel"), QMessageBox.RejectRole)
+        box.setDefaultButton(cancel)
+        box.exec_()
+        if box.clickedButton() is ok:
+            self.reset_to_defaults()
 
     # ---------- 事件 ----------
     def _on_preset_changed(self, idx: int):

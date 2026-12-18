@@ -30,6 +30,7 @@ _ZH_SECTIONS = [
             "在“接口配置”选择服务商预设；如使用其他服务，选择“自定义”并填写 <b>Base URL</b>、<b>接口协议</b>（OpenAI 兼容 / Anthropic 兼容）和模型名称。",
             "填写 <b>API Key</b>，点击“测试连接”确认可用后，再点击“保存并应用”。",
             "若当前模型不支持图片输入，可在“截图翻译（VLM）”中单独填写支持视觉的“识别模型”；留空则复用当前模型。",
+            "设置窗口底部的「恢复默认设置」可确认后将所有设置重置为默认值（含接口配置、API Key、快捷键、主题、界面语言与翻译记录设置）；点击“保存并应用”后才会生效。",
         ]),
     ]),
     ("划词翻译", [
@@ -102,6 +103,7 @@ _EN_SECTIONS = [
             "Under “API configuration”, pick a provider preset. For other services choose “Custom” and fill in the <b>Base URL</b>, <b>Protocol</b> (OpenAI-compatible / Anthropic-compatible) and model name.",
             "Enter your <b>API key</b>, click “Test connection”, then “Save & apply”.",
             "If your current model does not accept images, set a vision-capable “VLM model” under “Screenshot translation (VLM)”; leave it empty to reuse the current model.",
+            "“Restore defaults” at the bottom of Settings resets all fields to their default values (including API configuration, API key, hotkeys, theme, UI language and history settings) after confirmation; click “Save & apply” to apply.",
         ]),
     ]),
     ("Selection translation", [
